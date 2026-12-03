@@ -42,9 +42,15 @@ body.orca-routing #view-routing { position: relative; flex: 1 1 0; min-height: 0
 #orca-remove-confirm button[value=remove] { color: var(--red); }
 
 .orca-gap { margin: 5px 0; padding: 6px 8px; color: var(--muted); font-size: 12px; border-inline-start: 2px solid var(--line); overflow-wrap: anywhere; }
-.orca-data-section { margin-block: 14px; }
-.orca-data-section .row-head { gap: 6px; }
-.orca-data-section .row-head .label { flex-basis: 100%; }
+.orca-data-section { margin-block: 14px; border: 1px solid var(--line); border-radius: 8px; }
+.orca-ledger-title { display: flex; align-items: center; gap: 6px; padding: 8px; list-style: none;
+  font-size: 12px; font-weight: 600; color: var(--fg-2); cursor: pointer; border-radius: 7px; }
+.orca-ledger-title::-webkit-details-marker { display: none; }
+.orca-ledger-title svg { flex: none; }
+.orca-data-section[open] > .orca-ledger-title svg { transform: rotate(90deg); }
+.orca-ledger-title:hover { background: var(--orca-control-hover); color: var(--fg); }
+.orca-ledger-body { padding: 0 8px 8px; }
+.orca-ledger-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-block: 8px; }
 .orca-data-section .note { margin-block: 4px; }
 .orca-ledger-row { padding: 6px 8px; margin: 0; overflow-wrap: anywhere; }
 
@@ -53,7 +59,7 @@ body.orca-routing #view-routing { position: relative; flex: 1 1 0; min-height: 0
 body { --orca-control-height: 24px; --orca-control-hover: color-mix(in srgb, var(--fg) 8%, transparent); }
 body :is(#orca-route-controls, #orca-remove-confirm, #orca-routing-jumps) button,
 body #view-routing :is(.row-head, .rt-toprow, .rt-log-head, .rt-acts-foot, .rp-top, .rt-req-head, .orca-data-section) button.text,
-body #view-routing :is(.rt-day, .rt-read, .rt-req-head button.icon, .pu-again, .sess-pick, .orca-usage-section .segs > .opt, .orca-data-section select),
+body #view-routing :is(.rt-day, .rt-read, .rt-req-head button.icon, .pu-again, .sess-pick, .orca-usage-section .segs > .opt),
 body #orca-instance {
   box-sizing: border-box;
   height: var(--orca-control-height);
@@ -67,7 +73,7 @@ body #orca-instance {
 }
 body #view-routing :is(.rt-depth, .rt-mask) { margin: 0; flex: none; width: max-content; gap: 4px; }
 body #view-routing :is(.rt-depth, .rt-mask) svg { width: 12px; height: 12px; }
-body :is(#orca-instance, #view-routing .orca-data-section select, #view-routing .sess-pick) {
+body :is(#orca-instance, #view-routing .sess-pick) {
   color: var(--fg-2); background: transparent; border: 1px solid var(--line); font-family: inherit;
 }
 body #view-routing :is(.sess-pick, .orca-usage-section .segs > .opt)::after { content: none; }
@@ -75,7 +81,7 @@ body #view-routing :is(.pu-filters .pu-again, .rt-read) { width: var(--orca-cont
 body #view-routing :is(.row-head, .rt-toprow, .rt-log-head, .rt-acts-foot, .rt-req-head) :is(button.text, .rt-day, .rt-read),
 body #orca-routing-jumps button { background: transparent; }
 body :is(#orca-route-controls, #orca-remove-confirm, #orca-routing-jumps) :is(button, select):enabled:hover,
-body #view-routing :is(.row-head button, .rt-toprow button, .rt-log-head button.text, .rt-acts-foot button.text, .rt-day, .rt-read, .orca-data-section :is(button, select), .pu-again, .sess-pick):enabled:hover,
+body #view-routing :is(.row-head button, .rt-toprow button, .rt-log-head button.text, .rt-acts-foot button.text, .rt-day, .rt-read, .orca-data-section button, .pu-again, .sess-pick):enabled:hover,
 body #view-routing .orca-usage-section .segs > .opt:hover:not(.on) { color: var(--fg); background: var(--orca-control-hover); }
 body #view-routing :is(button.text, .sess-pick, .rt-day)[aria-pressed=true],
 body #view-routing :is(.rt-depth[aria-expanded=true], .sess-pick.set, .sess-pick.open, .rt-day.on) {
@@ -85,7 +91,7 @@ body :is(#orca-route-controls, #orca-remove-confirm, #orca-routing-jumps, #view-
   opacity: .48; cursor: default;
 }
 body :is(#orca-route-controls, #orca-remove-confirm, #orca-routing-jumps) :is(button, select, input):focus-visible,
-body #view-routing :is(.row-head button, .rt-toprow button, .rt-log-head button.text, .rt-acts-foot button.text, .rp-top button.text, .rt-day, .rt-read, .orca-data-section :is(button, select), .pu-again, .sess-pick, .orca-usage-section .segs > .opt):focus-visible,
+body #view-routing :is(.row-head button, .rt-toprow button, .rt-log-head button.text, .rt-acts-foot button.text, .rp-top button.text, .rt-day, .rt-read, .orca-data-section button, .orca-ledger-title, .pu-again, .sess-pick, .orca-usage-section .segs > .opt):focus-visible,
 body.orca-routing :is(.rt-depth-menu, .rt-days-menu, .sess-menu) .pm-item:focus-visible {
   outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none;
 }
@@ -116,4 +122,3 @@ body #orca-routing-jumps button { padding: 0 2px; font-size: 11px; white-space: 
 .orca-ledger-row summary { cursor: pointer; font-size: 12px; }
 .orca-ledger-row summary > :not(:first-child) { margin-inline-start: 6px; }
 .orca-ledger-attempts { margin-inline-start: 12px; }
-@media (min-width: 580px) { .orca-data-section .row-head .label { flex-basis: auto; } }
