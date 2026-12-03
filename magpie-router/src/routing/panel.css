@@ -94,8 +94,9 @@ body.orca-routing :is(.rt-depth-menu, .rt-days-menu, .sess-menu) .pm-item { min-
 .orca-usage-section { margin-block: 14px; }
 .orca-usage-section .pu-bar, .orca-usage-section .pu-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; }
 .orca-usage-section .pu-bar .segs { align-self: center; flex: none; }
-.orca-usage-section .pu-filters { min-width: 0; }
-.orca-usage-section .pu-bar .sess-pick { max-width: min(150px, 65vw); }
+/* Keep the filters together when the toolbar wraps. Long menu labels can shrink first. */
+.orca-usage-section .pu-filters { flex-wrap: nowrap; max-width: 100%; min-width: 0; margin-inline-start: auto; }
+.orca-usage-section .pu-filters .sess-pick { flex: 0 1 auto; max-width: min(150px, 65vw); }
 .orca-usage-section .pu-again svg { flex: none; }
 .orca-usage-section.pu-loading .pu-again svg { animation: spin .8s linear infinite; }
 .orca-usage-section .usage-note { padding-block: 2px; margin: 0; }
