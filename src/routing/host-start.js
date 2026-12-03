@@ -41,6 +41,7 @@
   for (const jump of jumps.querySelectorAll('[data-routing-jump]')) jump.onclick = () => {
     const target = page.querySelector(jump.dataset.routingJump);
     if (!target) return;
+    if (target instanceof HTMLDetailsElement) target.open = true;
     readerScrolls(1000);
     page.scrollTop += target.getBoundingClientRect().top - page.getBoundingClientRect().top;
     readerLeaves(page);

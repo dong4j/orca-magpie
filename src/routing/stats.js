@@ -4,19 +4,41 @@ import { destination, groupRoutes, terminalRecord } from '../routes.ts';
 /** Preserve the trace above and keep history filters and paging independent of Usage. */
 export function mountRequestHistory(parent, instance, request, noteAccounts, signal) {
   const formatDate = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const ledger = el('section', 'orca-data-section'), rows = el('div', 'list');
+  const ledger = el('details', 'orca-data-section'), rows = el('div', 'list');
   const status = el('p', 'note');
   status.setAttribute('role', 'status');
-  const filter = el('select');
-  filter.setAttribute('aria-label', '用量摘要筛选');
-  for (const [id, name] of [['all', '全部'], ['failed', '失败'], ['retried', '重试成功']]) filter.append(new Option(name, id));
+  const filter = el('button', 'sess-pick');
+  filter.type = 'button';
+  filter.setAttribute('aria-haspopup', 'menu');
+  const options = [
+    { v: 'failed', name: '失败', note: '' },
+    { v: 'retried', name: '重试成功', note: '' },
+  ];
   const next = el('button', 'text', '加载更早的摘要');
   const refresh = el('button', 'text', '刷新摘要');
-  const head = el('div', 'row-head');
-  head.append(el('span', 'label', '请求历史 · 网关用量摘要'), el('span', 'grow'), filter, refresh);
-  ledger.append(head, el('p', 'note', 'Magpie 未开放按日完整历史。下方为用量接口保留的摘要，不能用于原版回放。'), status, rows, next);
+  const title = el('summary', 'orca-ledger-title');
+  const chevron = svg(CHEV_R, 14);
+  chevron.setAttribute('aria-hidden', 'true');
+  title.append(chevron, el('span', '', '请求历史 · 网关用量摘要'));
+  const toolbar = el('div', 'orca-ledger-toolbar');
+  toolbar.append(filter, refresh);
+  const body = el('div', 'orca-ledger-body');
+  body.append(toolbar, el('p', 'note', 'Magpie 未开放按日完整历史。下方为用量接口保留的摘要，不能用于原版回放。'), status, rows, next);
+  ledger.append(title, body);
   parent.append(ledger);
-  let offset = 0, records = [], reading;
+  let offset = 0, records = [], reading, selectedFilter = '';
+
+  function renderFilter() {
+    const label = '用量摘要筛选';
+    sessPick(filter, '全部', selectedFilter, options, label, (value) => {
+      selectedFilter = value;
+      renderFilter();
+      filter.focus({ preventScroll: true });
+      void load(true);
+    });
+    const selectedLabel = options.find(({ v }) => v === selectedFilter)?.name ?? '全部';
+    filter.setAttribute('aria-label', `${label}：${selectedLabel}`);
+  }
 
   async function load(reset) {
     reading?.abort();
@@ -30,7 +52,7 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
     next.disabled = true;
     status.textContent = '正在读取用量摘要…';
     try {
-      const result = await request('gateway.requests', { id: instance.id, offset, filter: filter.value }, pending);
+      const result = await request('gateway.requests', { id: instance.id, offset, filter: selectedFilter || 'all' }, pending);
       if (pending.aborted) return;
       records.push(...result.rows);
       offset = result.offset + result.rows.length;
@@ -64,9 +86,10 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
       next.disabled = false;
     } catch (error) { if (!pending.aborted) status.textContent = error.message; }
   }
-  filter.onchange = () => void load(true);
+  renderFilter();
   refresh.onclick = () => void load(true);
   next.onclick = () => void load(false);
   next.hidden = true;
+  // Prime the route account hints even while the history panel is collapsed.
   void load(true);
 }
