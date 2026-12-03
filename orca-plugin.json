@@ -3,7 +3,14 @@
   "id": "magpie-router",
   "name": "Magpie 路由",
   "version": "0.1.0",
-  "description": "在 Orca 侧栏查看 Magpie 原版路由、实时路径与请求，并切换网关实例。",
+  "description": "在 Orca 侧栏查看 Magpie 的实时路由、请求历史和网关用量，并在已配置的实例间切换。",
+  "author": {
+    "name": "dong4j",
+    "url": "https://github.com/dong4j"
+  },
+  "repository": "https://github.com/dong4j/orca-magpie",
+  "license": "MIT",
+  "icon": "assets/icon.png",
   "engines": {
     "orca": ">=1.4.287"
   },

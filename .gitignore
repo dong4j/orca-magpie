@@ -1,0 +1,9 @@
+node_modules/
+.orca/
+.DS_Store
+.env
+.env.*
+*.log
+/tmp/
+/screenshots/
+/shots/
