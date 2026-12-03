@@ -86,7 +86,6 @@ function edit(item) {
   draftId = item?.id;
   form.reset();
   form.elements.name.value = item?.name || '';
-  urlInput.type = 'text';
   urlInput.value = item?.url || item?.webUrl || '';
   byId('orca-instance-actions').hidden = !item;
   form.hidden = false;
@@ -118,8 +117,6 @@ function connectControls() {
   configure.onclick = () => edit(instance);
   openBrowser.onclick = () => void launchWeb();
   byId('orca-new').onclick = () => edit();
-  // Saved addresses are safe to show. Mask a pasted credential as soon as it enters the field.
-  urlInput.oninput = () => { urlInput.type = /[?@#]/.test(urlInput.value) ? 'password' : 'text'; };
   byId('orca-cancel').onclick = () => {
     form.hidden = true;
     form.reset();
