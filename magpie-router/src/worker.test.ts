@@ -199,6 +199,35 @@ test('sanitizes saved Web destinations, restoring only the selected instance Web
   }
 })
 
+test('uses both keys from one saved URL and keeps their destinations separate', async () => {
+  const gatewayKey = 'fixture-route-key'
+  const webKey = 'fixture-browser-key'
+  const gateway = await startGateway('studio', gatewayKey, '/magpie')
+  const host = mockHost()
+  const worker = await mountWorker(main, { host })
+  try {
+    const name = 'Both keys'
+    const url = `${gateway.url}/?k=${webKey}&theme=dark&gateway_key=${gatewayKey}&tag=one&tag=two`
+    const saved = value(await worker.request('instances.save', { name, url }))
+    const id = saved.selectedId!
+    assert.deepEqual(saved.instances, [{ id, name, url: gateway.url, hasKey: true, webUrl: `${gateway.url}/?theme=dark&tag=one&tag=two` }])
+    assert.equal(value(await worker.request('instances.webLaunch', { id })), `${gateway.url}/?theme=dark&tag=one&tag=two&k=${webKey}`)
+    value(await worker.request('gateway.requests', { id, filter: 'all', offset: 0 }))
+    assert.deepEqual(gateway.seen.map(({ path, auth, query }) => [path, auth, query.toString()]), [
+      ['/magpie/v1/magpie/usage/requests', `Bearer ${gatewayKey}`, 'period=all&offset=0&limit=25&via=through']
+    ])
+
+    host.respond('storage.set', () => { throw hostError('action_failed', 'simulated write failure') })
+    const update = await worker.request('instances.save', { id, name, url: `${gateway.url}/?gateway_key=fixture-new-route-key&k=fixture-new-browser-key` })
+    assert.equal(update.ok, false)
+    assert.deepEqual(value(await worker.request('instances.get')), saved)
+    assert.deepEqual(Object.values(host.data().secrets).sort(), [webKey, gatewayKey].sort())
+    assert.doesNotMatch(JSON.stringify([saved, host.data().storage, worker.logs]), /fixture-(route|browser)-key/)
+  } finally {
+    await Promise.all([worker.deactivate(), gateway.stop()])
+  }
+})
+
 test('preserves v1 instances and never treats a Web sign-in link as a gateway credential', async () => {
   const gatewayKey = 'fixture-gateway-alpha'
   // A Web administrator can choose this value too. The parameter determines its use.
@@ -215,7 +244,7 @@ test('preserves v1 instances and never treats a Web sign-in link as a gateway cr
     assert.deepEqual(original, { instances: [{ id, name: 'Studio', url: gateway.url, hasKey: true }], selectedId: id })
     const web = value(await worker.request('instances.save', { name: 'Web', url: `${gateway.url}/?k=${webKey}` }))
     const webId = web.instances[1].id
-    assert.deepEqual(web.instances[1], { id: webId, name: 'Web', url: null, webUrl: gateway.url, hasKey: false })
+    assert.deepEqual(web.instances[1], { id: webId, name: 'Web', url: null, webUrl: `${gateway.url}/`, hasKey: false })
     assert.equal(web.selectedId, id)
     value(await worker.request('instances.select', { id: webId }))
     assert.deepEqual(await worker.request('gateway.requests', { id: webId, filter: 'all', offset: 0 }), { ok: false, message: 'Web Key 已加密保存，仅用于 Magpie 网页登录。跨机读取路由需要网关地址和 Gateway Key。' })
@@ -231,7 +260,7 @@ test('preserves v1 instances and never treats a Web sign-in link as a gateway cr
     value(await worker.request('instances.select', { id }))
     const both = value(await worker.request('instances.save', { id, name: 'Studio', url: `${gateway.url}/?k=${webKey}` }))
     assert.equal(both.instances[0].url, gateway.url)
-    assert.equal(both.instances[0].webUrl, gateway.url)
+    assert.equal(both.instances[0].webUrl, `${gateway.url}/`)
     value(await worker.request('gateway.requests', { id, filter: 'all', offset: 0 }))
     assert.equal(gateway.seen[0].auth, `Bearer ${gatewayKey}`)
     assert.doesNotMatch(gateway.seen[0].query.toString(), /gateway_key|fixture|(?:^|&)k=/)
@@ -239,9 +268,9 @@ test('preserves v1 instances and never treats a Web sign-in link as a gateway cr
       [`ftp://example.invalid/?k=${replacement}`, /HTTP/],
       [`https://user:${replacement}@example.invalid/`, /用户名/],
       [`https://example.invalid/#${replacement}`, /片段/],
-      [`https://example.invalid/?k=${replacement}&k=${webKey}`, /一个/],
-      [`https://example.invalid/?k=${replacement}&gateway_key=${gatewayKey}`, /一个/],
-      [`https://example.invalid/?=${replacement}`, /一个/],
+      [`https://example.invalid/?k=${replacement}&k=${webKey}`, /各只能出现一次/],
+      [`https://example.invalid/?gateway_key=${gatewayKey}&gateway_key=${gatewayKey}`, /各只能出现一次/],
+      [`https://example.invalid/?=${replacement}`, /参数名不能为空/],
       ['https://example.invalid/?k=too-short', /16 个字符/],
       ['https://example.invalid/?gateway_key=bad%20key', /有效的 Gateway Key/],
     ] as const) {
@@ -256,7 +285,7 @@ test('preserves v1 instances and never treats a Web sign-in link as a gateway cr
     assert.deepEqual(Object.values(host.data().secrets).sort(), [gatewayKey, webKey].sort())
     const moved = value(await worker.request('instances.save', { id, name: 'Other Web', url: `https://other.example.invalid/?k=${replacement}` }))
     assert.equal(moved.instances[0].url, null)
-    assert.equal(moved.instances[0].webUrl, 'https://other.example.invalid')
+    assert.equal(moved.instances[0].webUrl, 'https://other.example.invalid/')
     assert.equal((await worker.request('gateway.requests', { id, filter: 'all', offset: 0 })).ok, false)
     assert.equal(gateway.seen.length, 1)
     assert.deepEqual(Object.values(host.data().secrets), [replacement])

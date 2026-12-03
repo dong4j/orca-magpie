@@ -33,21 +33,27 @@ function instanceURL(value: unknown) {
   if (!url || !url.hostname || url.username || url.password) {
     throw new DisplayError('请输入 HTTP 或 HTTPS URL，地址不得包含用户名、密码或片段。')
   }
-  const parameters: [string, string][] = []
-  url.searchParams.forEach((entry, name) => parameters.push([name, entry]))
-  const [kind, key] = parameters[0] ?? []
-  if (parameters.length && (parameters.length !== 1 || (kind !== 'k' && kind !== 'gateway_key'))) {
-    throw new DisplayError('URL 只接受一个 k 或 gateway_key 参数。')
+  const { searchParams } = url
+  const webKeys = searchParams.getAll('k')
+  const gatewayKeys = searchParams.getAll('gateway_key')
+  if (searchParams.has('') || webKeys.length > 1 || gatewayKeys.length > 1) {
+    throw new DisplayError('URL 中的 k 和 gateway_key 各只能出现一次，参数名不能为空。')
   }
-  if (kind === 'k' && !/^[A-Za-z0-9._~-]{16,2048}$/.test(key)) {
+  const webKey = webKeys[0] ?? null
+  const gatewayKey = gatewayKeys[0] ?? null
+  if (webKey !== null && !/^[A-Za-z0-9._~-]{16,2048}$/.test(webKey)) {
     throw new DisplayError('Web Key 需至少 16 个字符，只支持字母、数字和 - . _ ~。')
   }
-  if (kind === 'gateway_key' && !/^[\x21-\x7e]{1,2048}$/.test(key)) {
+  if (gatewayKey !== null && !/^[\x21-\x7e]{1,2048}$/.test(gatewayKey)) {
     throw new DisplayError('请输入有效的 Gateway Key。')
   }
   const base = url.origin + url.pathname.replace(/\/+$/, '')
   if (base.length > 512) throw new DisplayError('URL 地址最多为 512 个字符。')
-  return { base, kind, key }
+  if (webKey !== null) searchParams.delete('k')
+  if (gatewayKey !== null) searchParams.delete('gateway_key')
+  // Retain the Web path and ordinary query only for the browser destination.
+  const webUrl = webKey !== null || url.search ? url.href : undefined
+  return { base, webUrl, webKey, gatewayKey }
 }
 
 function instanceOf(state: StoredState, id: unknown): StoredInstance {
@@ -86,11 +92,11 @@ export default function activate(orca: OrcaWorkerApi): void {
     return saved as StoredState
   }
 
-  async function replaceState(state: StoredState, retired: readonly string[] = [], created?: string): Promise<Configuration> {
+  async function replaceState(state: StoredState, retired: readonly string[] = [], created: readonly string[] = []): Promise<Configuration> {
     try {
       await orca.storage.set(SETTINGS, state)
     } catch (error) {
-      if (created) await orca.secrets.delete(created)
+      await Promise.allSettled(created.map((ref) => orca.secrets.delete(ref)))
       throw error
     }
     const output = configuration(state)
@@ -105,33 +111,41 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   async function save(input: InstanceDraft): Promise<Configuration> {
     const draft = fields(input)
-    const { base, kind, key } = instanceURL(draft.url)
+    const { base, webUrl: webDestination, webKey, gatewayKey } = instanceURL(draft.url)
     const name = typeof draft.name === 'string' ? draft.name.trim() : ''
     if (!name || name.length > 80) throw new DisplayError('请输入 1–80 个字符的实例名称。')
     const state = await load()
     const prior = draft.id === undefined ? null : instanceOf(state, draft.id)
     const id = prior?.id ?? crypto.randomUUID()
-    const webLink = kind === 'k' || (!kind && prior?.url === null && prior.webUrl === base)
-    // A different host, port or proxy mount must not keep reading the previous gateway.
-    const knownAddress = base === prior?.url || base === prior?.webUrl
-    const url = webLink ? (knownAddress ? prior?.url ?? null : null) : base
+    const priorWebUrl = prior?.webUrl ? URL.parse(prior.webUrl) : null
+    const sameWebBase = priorWebUrl !== null && priorWebUrl.origin + priorWebUrl.pathname.replace(/\/+$/, '') === base
+    // Credentials stay bound to their host, port and proxy mount. A Web-only URL does not add a gateway.
+    const knownAddress = base === prior?.url || sameWebBase
+    const webOnly = gatewayKey === null && (webKey !== null || (prior?.url === null && sameWebBase))
+    const url = webOnly ? (knownAddress ? prior?.url ?? null : null) : base
     const instance: StoredInstance = { id, name, url, secretRef: prior?.url === url ? prior.secretRef : null }
-    const webUrl = webLink ? base : knownAddress ? prior?.webUrl : undefined
+    const webUrl = webDestination ?? (knownAddress ? prior?.webUrl : undefined)
     if (webUrl) {
       instance.webUrl = webUrl
-      if (prior?.webUrl === webUrl && prior.webSecretRef) instance.webSecretRef = prior.webSecretRef
-    }
-    let created: string | undefined
-    if (key) {
-      // Commit a new reference before retiring the old one so a failed save keeps prior access.
-      created = `${kind === 'k' ? 'web' : 'gateway'}-key:${crypto.randomUUID()}`
-      try {
-        await orca.secrets.set(created, key)
-      } catch {
-        throw new DisplayError('无法加密保存密钥。请检查 Orca 的系统密钥存储。')
+      if ((webDestination ? sameWebBase : knownAddress) && prior?.webSecretRef) {
+        instance.webSecretRef = prior.webSecretRef
       }
-      if (kind === 'k') instance.webSecretRef = created
-      else instance.secretRef = created
+    }
+    const created: string[] = []
+    // Publish both new references together so a partial save cannot replace either original key.
+    try {
+      for (const [field, prefix, key] of [
+        ['secretRef', 'gateway', gatewayKey], ['webSecretRef', 'web', webKey]
+      ] as const) {
+        if (key === null) continue
+        const ref = `${prefix}-key:${crypto.randomUUID()}`
+        created.push(ref)
+        await orca.secrets.set(ref, key)
+        instance[field] = ref
+      }
+    } catch {
+      await Promise.allSettled(created.map((ref) => orca.secrets.delete(ref)))
+      throw new DisplayError('无法加密保存密钥。请检查 Orca 的系统密钥存储。')
     }
     const retired = [prior?.secretRef, prior?.webSecretRef].filter((ref): ref is string =>
       !!ref && ref !== instance.secretRef && ref !== instance.webSecretRef)
