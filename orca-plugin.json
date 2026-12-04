@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "magpie-router",
   "name": "Magpie",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "View Magpie live routing, request history, and gateway usage in the Orca sidebar. Switch between configured gateway instances.",
   "author": {
     "name": "dong4j",
