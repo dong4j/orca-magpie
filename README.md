@@ -22,6 +22,33 @@ On the first install, Orca returns `approval_required`. Review the publisher and
 orca plugin open dong4j.magpie-router --panel magpie-router --json
 ```
 
+## Quick start
+
+First decide where Magpie runs: on this computer, or on another one. Commands, flags, and default ports can differ between Magpie versions and deployments, so check `magpie <command> --help` and [Magpie’s sharing docs](https://usemagpie.ai/docs/remote) instead of assuming the steps match your build, and use the address Magpie itself prints.
+
+### View Magpie on this computer
+
+1. Start Magpie: the desktop app or `magpie serve` runs the gateway, `magpie tui` while it is open. The default address is `http://127.0.0.1:3425`; a custom `--addr` or `MAGPIE_ADDR` moves it. `magpie healthcheck` exits 0 when the gateway answers.
+2. The **Web URL** is optional. To use **Open in browser**, run `magpie web`: it prints a link like `http://127.0.0.1:3430/?k=<web-key>`. The `k` value is the web sign-in key, new on each run unless `MAGPIE_WEB_KEY` keeps one. Sitting at the desktop app’s own window, you can leave the Web URL empty.
+3. In **Manage instances**, enter `http://127.0.0.1:3425` as the **Gateway URL** — loopback needs no Gateway Key — and, if you use the web page, the `?k=…` link as the **Web URL**.
+4. A direct loopback gateway exposes the full live trace. A proxy or tunnel in front of the gateway on this computer counts as remote and then needs a key, like the next section.
+
+### View a remote Magpie
+
+1. On the Magpie computer, turn on **Settings → Network and sharing → Share on local network**. The Address row shows where other computers reach it, for example `http://192.0.2.10:3425`.
+2. Make a key for the plugin: `magpie gateway-key add orca --read-only` prints an `sk-magpie-key-…` value. Read-only is enough, because the panel only reads routing events, usage, and quotas, and a read-only key can spend nothing.
+3. The remote **Web URL** is optional too: `magpie web --lan` serves the page to the network (anyone with the link can change settings; `--tls-cert`/`--tls-key` serves HTTPS) and prints its own `?k=…` link. As a service, `magpie daemon status` prints the link; in Docker, take `k` from `docker logs magpie`.
+4. On the Orca computer, enter the Gateway URL with the key, for example `http://192.0.2.10:3425/?gateway_key=sk-magpie-key-…`, and the `?k=…` link as the Web URL. Saving moves each key into Orca’s encrypted secret store.
+5. A remote gateway, or one under a reverse-proxy path, reads the routing events Magpie’s API exposes instead of the full trace: the panel shows what the gateway reports.
+
+### Addresses and keys
+
+- The **Gateway URL** is what the panel reads (`/v1/magpie/…`). The **Web URL** is only the page **Open in browser** opens; without it, the panel still works.
+- The **Web Key** in `?k=…` signs a browser into Magpie’s page; the **Gateway Key** in `?gateway_key=…` authorizes the panel’s HTTP reads. Different doors, different credentials — neither substitutes for the other.
+- A loopback gateway (`127.0.0.1`, `localhost`, `[::1]`, no reverse-proxy path) needs no key and shows the full trace. A remote or reverse-proxied gateway needs a Gateway Key from a shared gateway and shows the routing events it exposes.
+
+**Configuration and usage** below details the form.
+
 ## Configuration and usage
 
 Open **Manage instances** at the top of the panel and enter a name and a **Gateway URL**, for example `http://127.0.0.1:3425`. Add `?gateway_key=…` if the gateway requires a key. The sidebar uses that key in the `Authorization: Bearer` header. Remote reads require a gateway configured for sharing.

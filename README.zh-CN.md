@@ -22,6 +22,33 @@ Orca 默认安装最新版本标签，没有版本标签时使用默认分支。
 orca plugin open dong4j.magpie-router --panel magpie-router --json
 ```
 
+## 快速入手
+
+先分清 Magpie 在哪运行：本机，还是另一台电脑。不同版本、不同部署的命令、参数和默认端口可能不同，请先用 `magpie <command> --help` 查看帮助，并参考 [Magpie 共享文档](https://usemagpie.ai/docs/remote)，地址以 Magpie 实际打印的为准。
+
+### 查看本机 Magpie
+
+1. 启动 Magpie：桌面 App 或 `magpie serve` 会运行网关，`magpie tui` 在其运行期间提供网关。默认地址 `http://127.0.0.1:3425`；自定义的 `--addr` 或 `MAGPIE_ADDR` 会改动它。`magpie healthcheck` 退出码为 0 表示网关已就绪。
+2. **Web URL** 可选。需要「在浏览器打开」时运行 `magpie web`，它会打印形如 `http://127.0.0.1:3430/?k=<web-key>` 的链接。`k` 是网页登录密钥，每次运行都会更换；设置 `MAGPIE_WEB_KEY` 可固定一个。就在桌面 App 窗口里操作时，Web URL 可以不填。
+3. 在「管理实例」中把 **Gateway URL** 填为 `http://127.0.0.1:3425`（回环无需 Gateway Key）；使用网页界面时，把带 `?k=…` 的链接填为 **Web URL**。
+4. 直连回环网关可读取完整实时 trace。若在本机给网关套了代理或隧道，Magpie 会将其视为远程，此时需要密钥，见下一节。
+
+### 查看远程 Magpie
+
+1. 在 Magpie 所在电脑开启「Settings → Network and sharing → Share on local network」（设置中的网络共享）。地址行显示其他电脑的访问地址，例如 `http://192.0.2.10:3425`。
+2. 为插件创建密钥：`magpie gateway-key add orca --read-only` 会打印 `sk-magpie-key-…` 形式的密钥。只读即可：面板只读取路由事件、用量与额度，而只读密钥不能产生任何调用。
+3. 远程 **Web URL** 同样可选：`magpie web --lan` 把网页共享到局域网（任何拿到链接的人都能修改设置；`--tls-cert`/`--tls-key` 可启用 HTTPS），并打印自己的 `?k=…` 链接。作为服务运行时 `magpie daemon status` 打印链接；Docker 部署从 `docker logs magpie` 读取 `k`。
+4. 在 Orca 所在电脑，把 **Gateway URL** 填为带密钥的地址，例如 `http://192.0.2.10:3425/?gateway_key=sk-magpie-key-…`，把带 `?k=…` 的链接填为 Web URL。保存后每个密钥分别转入 Orca 的加密存储。
+5. 远程网关或带反代路径的网关读取 Magpie API 开放的路由事件，而非完整 trace：面板显示的是网关返回的数据。
+
+### 地址与密钥
+
+- **Gateway URL** 是面板读取数据（`/v1/magpie/…`）的地址；**Web URL** 只是「在浏览器打开」的目标页面，不填不影响面板。
+- Web URL 中的 **Web Key**（`?k=…`）用于浏览器登录 Magpie 网页；Gateway URL 中的 **Gateway Key**（`?gateway_key=…`）用于面板的 HTTP 读取。入口不同、凭据不同，互不替代。
+- 回环网关（`127.0.0.1`、`localhost`、`[::1]`，且无反代路径）无需密钥并显示完整 trace；远程或反代网关需要在共享网关上创建的 Gateway Key，且只显示其开放的路由事件。
+
+**配置与使用**一节说明表单细节。
+
 ## 配置与使用
 
 在面板顶部打开「管理实例」，填写名称和 **Gateway URL**，例如 `http://127.0.0.1:3425`。网关需要密钥时可附 `?gateway_key=…`，侧栏通过 `Authorization: Bearer` 请求头使用该密钥。跨机读取需要获准共享的网关。
