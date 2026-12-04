@@ -246,16 +246,11 @@
       const page = pages.get(key);
       return page ? run(page, hook, args) : undefined;
     },
-    // a plugin's words in each language ({ zh: { English: 中文 }, … }),
-    // added to i18n.js's; one already there is a mistake, said and not
-    // taken, as the later one would silently win
-    strings(dict) {
-      for (const [lang, words] of Object.entries(dict)) {
-        const to = (I18N[lang] ||= {});
-        for (const [k, v] of Object.entries(words)) {
-          if (k in to) console.error(`[magpie] ${lang} ${JSON.stringify(k)} is said twice`);
-          else to[k] = v;
-        }
+    // Share each English key across languages, and keep the first registered row.
+    strings(rows) {
+      for (const key of Object.keys(rows)) {
+        if (Object.hasOwn(I18N, key)) console.error(`[magpie] ${JSON.stringify(key)} is said twice`);
+        else I18N[key] = rows[key];
       }
     },
     page: (key) => pages.get(key)?.part,
