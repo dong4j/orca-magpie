@@ -1,4 +1,6 @@
 /** Adapt the official redacted SSE events for the original SVG player. */
+import { copy } from './panel-language.ts';
+
 export class EventTrace {
   routes = new Map();
   cursor = '';
@@ -8,7 +10,7 @@ export class EventTrace {
   /** Reset when the gateway reports a new stream epoch or lost cursor. */
   snapshot(data) {
     if (!Array.isArray(data.routes) || typeof data.cursor !== 'string' || !data.cursor) {
-      throw new Error('Magpie 未返回路由事件快照。');
+      throw new Error(copy('Magpie did not return a routing events snapshot.', 'Magpie 未返回路由事件快照。'));
     }
     this.routes.clear();
     this.cursor = data.cursor;

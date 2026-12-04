@@ -1,10 +1,10 @@
 <!doctype html>
 <!-- Adapted from Magpie v0.1.4916 index.html. Its inert shell elements supply the app helpers with their original DOM. -->
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Magpie 路由</title>
+<title data-orca-zh="Magpie 路由">Magpie Routing</title>
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="plugins/routing/routing.css">
 <link rel="stylesheet" href="context.css">
@@ -12,30 +12,36 @@
 <script type="module" src="../panel.js"></script>
 </head>
 <body>
-<section id="orca-route-controls" aria-label="Magpie 实例">
+<section id="orca-route-controls" aria-label="Magpie instances" data-orca-aria-zh="Magpie 实例">
   <div class="orca-instance-picker">
-    <label for="orca-instance">实例</label>
-    <select id="orca-instance" aria-label="Magpie 实例"></select>
-    <button type="button" id="orca-configure" class="text" aria-controls="orca-instance-form" aria-expanded="false">管理实例</button>
-    <button type="button" id="orca-open-browser" class="text" hidden>在浏览器打开</button>
+    <label for="orca-instance" data-orca-zh="实例">Instance</label>
+    <select id="orca-instance" aria-label="Magpie instance" data-orca-aria-zh="Magpie 实例"></select>
+    <button type="button" id="orca-configure" class="text" aria-controls="orca-instance-form" aria-expanded="false" data-orca-zh="管理实例">Manage instances</button>
+    <button type="button" id="orca-open-browser" class="text" hidden data-orca-zh="在浏览器打开">Open in browser</button>
   </div>
   <form id="orca-instance-form" hidden>
     <div class="orca-field">
-      <label for="orca-name">名称</label>
+      <label for="orca-name" data-orca-zh="名称">Name</label>
       <input id="orca-name" name="name" required maxlength="80">
     </div>
     <div class="orca-field">
-      <label for="orca-instance-url">URL</label>
-      <input id="orca-instance-url" name="url" inputmode="url" placeholder="http://&lt;host&gt;:3430/?k=…" required maxlength="4096" autocomplete="off" spellcheck="false" aria-describedby="orca-url-help">
-      <small id="orca-url-help">Web 登录用 k，网关密钥用 gateway_key。两个参数可一起填写，同一地址可省略已保存的密钥。</small>
+      <label for="orca-instance-url">Gateway URL</label>
+      <input id="orca-instance-url" name="url" inputmode="url" placeholder="http://127.0.0.1:3425" required maxlength="4096" autocomplete="off" spellcheck="false" aria-describedby="orca-url-help">
+      <small id="orca-url-help" data-orca-zh="需要时附 ?gateway_key=…，同一地址可省略已保存的密钥。">Add ?gateway_key=… if needed. Omit a saved key for the same address.</small>
     </div>
+    <div class="orca-field">
+      <label for="orca-web-url" data-orca-zh="Web URL（选填）">Web URL (optional)</label>
+      <input id="orca-web-url" name="webUrl" inputmode="url" placeholder="http://127.0.0.1:3430" maxlength="4096" autocomplete="off" spellcheck="false" aria-describedby="orca-web-url-help">
+      <small id="orca-web-url-help" data-orca-zh="浏览器登录可附 ?k=…，同一地址可省略已保存的密钥。">Add ?k=… for browser sign-in. Omit a saved key for the same address.</small>
+    </div>
+    <p id="orca-instance-feedback" role="status"></p>
     <div class="orca-form-actions">
-      <button type="submit" class="text primary">保存</button>
-      <button type="button" id="orca-cancel" class="text">取消</button>
+      <button type="submit" class="text primary" data-orca-zh="保存">Save</button>
+      <button type="button" id="orca-cancel" class="text" data-orca-zh="取消">Cancel</button>
     </div>
     <div id="orca-instance-actions">
-      <button type="button" id="orca-new" class="text">添加实例</button>
-      <button type="button" id="orca-remove" class="text danger">移除实例</button>
+      <button type="button" id="orca-new" class="text" data-orca-zh="添加实例">Add instance</button>
+      <button type="button" id="orca-remove" class="text danger" data-orca-zh="移除实例">Remove instance</button>
     </div>
   </form>
   <p id="orca-route-status" role="status"></p>
@@ -694,17 +700,17 @@
     <div class="val" id="codexMemoriesPick"></div>
   </div>
 </div>
-<nav id="orca-routing-jumps" aria-label="路由页区段" hidden>
-  <button type="button" class="text" data-routing-jump=".rt-top">实时舞台</button>
-  <button type="button" class="text" data-routing-jump=".rt-log:not([hidden]), .rt > .orca-gap:not([hidden])">路由过程</button>
-  <button type="button" class="text" data-routing-jump=".orca-data-section">请求历史</button>
-  <button type="button" class="text" data-routing-jump=".orca-usage-section">用量</button>
+<nav id="orca-routing-jumps" aria-label="Routing sections" data-orca-aria-zh="路由页区段" hidden>
+  <button type="button" class="text" data-routing-jump=".rt-top" data-orca-zh="实时舞台">Live stage</button>
+  <button type="button" class="text" data-routing-jump=".rt-log:not([hidden]), .rt > .orca-gap:not([hidden])" data-orca-zh="路由过程">Routing</button>
+  <button type="button" class="text" data-routing-jump=".orca-data-section" data-orca-zh="请求历史">History</button>
+  <button type="button" class="text" data-routing-jump=".orca-usage-section" data-orca-zh="用量">Usage</button>
 </nav>
 <dialog id="orca-remove-confirm" aria-labelledby="orca-remove-question">
-  <p id="orca-remove-question">移除此实例和本地保存的密钥？</p>
+  <p id="orca-remove-question" data-orca-zh="移除此实例和本地保存的密钥？">Remove this instance and its locally saved keys?</p>
   <form method="dialog">
-    <button type="submit" value="cancel" class="text" autofocus>保留实例</button>
-    <button type="submit" value="remove" class="text action danger">确认移除</button>
+    <button type="submit" value="cancel" class="text" autofocus data-orca-zh="保留实例">Keep instance</button>
+    <button type="submit" value="remove" class="text action danger" data-orca-zh="确认移除">Confirm removal</button>
   </form>
 </dialog>
 </body>

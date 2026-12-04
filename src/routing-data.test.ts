@@ -17,10 +17,10 @@ test('keeps a complete loopback trace, and switches to authenticated remote even
     tries: [{ id: 'a', status: 429 }, { id: 'b', status: 200 }], prompt: { tokens: 50 }, diagnosis: '字'.repeat(106_000) }
   const activity = { id: '12', agent: 'omp', provider: 'test-b', model: 'served', time: '2026-12-03T11:00:00Z',
     attempt: 2, fallback: true, phase: 'attempt_done', status: 200 }
-  const seen: Array<[string, string | undefined]> = []
+  const seen: Array<[string | undefined, string, string | undefined]> = []
   const server = createServer((req, res) => {
     const path = req.url || ''
-    seen.push([path, req.headers.authorization])
+    seen.push([req.method, path, req.headers.authorization])
     if (path.startsWith('/v1/magpie/trace?')) {
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify({ object: 'trace', pid: 3425, serves: 'app', seq: 55, ids: [37], routes: [traceRoute] }))
@@ -33,6 +33,9 @@ test('keeps a complete loopback trace, and switches to authenticated remote even
       res.end(`ute\r\ndata: ${JSON.stringify({ cursor: 'epoch:2', kind: 'attempt_finished', route: activity })}\r\n\r\n`)
     } else if (path.endsWith('after=epoch%3A2')) {
       res.writeHead(409).end()
+    } else if (path === '/mock/v1/magpie/quotas?kept=1' || path === '/mock/v1/magpie/quotas/history?days=45') {
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ data: [path] }))
     } else res.writeHead(404).end()
   })
   const ready = Promise.withResolvers<void>()
@@ -60,9 +63,15 @@ test('keeps a complete loopback trace, and switches to authenticated remote even
     const events = JSON.parse((await read({ id: remote, kind: 'events', cursor: snapshot.cursor })).chunk)
     assert.deepEqual(events, { reset: false, events: [{ cursor: 'epoch:2', kind: 'attempt_finished', route: activity }] })
     assert.deepEqual(JSON.parse((await read({ id: remote, kind: 'events', cursor: 'epoch:2' })).chunk), { reset: true, events: [] })
+    assert.deepEqual(JSON.parse((await read({ id: remote, kind: 'quotas' })).chunk), ['/mock/v1/magpie/quotas?kept=1'])
+    assert.deepEqual(JSON.parse((await read({ id: remote, kind: 'quotaHistory' })).chunk), ['/mock/v1/magpie/quotas/history?days=45'])
     assert.deepEqual(seen, [
-      ['/v1/magpie/trace?after=11&wait=1', undefined], ['/mock/v1/magpie/route-events/snapshot', 'Bearer remote-fixture'],
-      ['/mock/v1/magpie/route-events?after=epoch%3A1', 'Bearer remote-fixture'], ['/mock/v1/magpie/route-events?after=epoch%3A2', 'Bearer remote-fixture'],
+      ['GET', '/v1/magpie/trace?after=11&wait=1', undefined],
+      ['GET', '/mock/v1/magpie/route-events/snapshot', 'Bearer remote-fixture'],
+      ['GET', '/mock/v1/magpie/route-events?after=epoch%3A1', 'Bearer remote-fixture'],
+      ['GET', '/mock/v1/magpie/route-events?after=epoch%3A2', 'Bearer remote-fixture'],
+      ['GET', '/mock/v1/magpie/quotas?kept=1', 'Bearer remote-fixture'],
+      ['GET', '/mock/v1/magpie/quotas/history?days=45', 'Bearer remote-fixture'],
     ])
   } finally {
     await worker.deactivate()

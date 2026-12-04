@@ -246,11 +246,11 @@
       const page = pages.get(key);
       return page ? run(page, hook, args) : undefined;
     },
-    // Share each English key across languages, and keep the first registered row.
-    strings(rows) {
-      for (const key of Object.keys(rows)) {
+    // Keep the first registered Simplified Chinese translation for each English key.
+    strings(translations) {
+      for (const key of Object.keys(translations)) {
         if (Object.hasOwn(I18N, key)) console.error(`[magpie] ${JSON.stringify(key)} is said twice`);
-        else I18N[key] = rows[key];
+        else I18N[key] = translations[key];
       }
     },
     page: (key) => pages.get(key)?.part,

@@ -3,6 +3,7 @@
  * formatting and translation helpers under the bundled MIT license.
  */
 import { latestUsageRead } from './usage-read.ts';
+import { copy } from './panel-language.ts';
 
 let box, runRead, storage, usage = null, usageError = '', usageAt = 0;
 let usagePeriod = 'today', usageProvider = '', usageMetric = 'tokens', usageComputer = '', usageDay = '', usageSplit = 'provider';
@@ -19,7 +20,7 @@ function loadUsage(quiet = false) {
     renderUsage();
   }, (error) => {
     box.classList.remove('pu-loading');
-    usageError = error.message || '无法读取用量。';
+    usageError = error.message || copy('Could not read usage.', '无法读取用量。');
     renderUsage();
   });
 }
@@ -78,7 +79,7 @@ function renderUsage() {
   const filters = el('div', 'pu-filters');
   filters.append(...(copts.length ? [comp] : []), pick, again);
   bar.append(per, filters);
-  const out = [bar, el('p', 'usage-note', '汇总范围取决于所选网关与当前访问权限。本地拒绝的请求不计入汇总。')];
+  const out = [bar, el('p', 'usage-note', copy('Totals depend on the selected gateway and its access permissions. Locally rejected requests are excluded.', '汇总范围取决于所选网关与当前访问权限。本地拒绝的请求不计入汇总。'))];
   if (usageError) {
     const error = el('p', 'pu-none orca-usage-status', usageError);
     error.setAttribute('role', 'status');
@@ -172,7 +173,7 @@ export function mountUsage(parent, read, preferences, signal) {
   if (LED_METRICS.some(([id]) => id === metric)) usageMetric = metric;
   if (storage.getItem('magpie.panelUseSplit') === 'model') usageSplit = 'model';
   box = el('section', 'panel-usage orca-usage-section');
-  box.setAttribute('aria-label', '用量');
+  box.setAttribute('aria-label', t('Usage'));
   parent.append(box);
   runRead = latestUsageRead((pending) => read({ period: usagePeriod,
     ...(usageProvider ? { provider: usageProvider } : {}),

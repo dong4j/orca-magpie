@@ -37,11 +37,11 @@ export function gate() {
 
 /** Start an independent HTTP service with its own key and deterministic response controls. */
 export async function startGateway(name: string, key: string, prefix = '', rows = records(name, key)) {
-  const seen: { path: string; auth: string | undefined; query: URLSearchParams }[] = []
+  const seen: { method: string | undefined; path: string; auth: string | undefined; query: URLSearchParams }[] = []
   const modes = { redirectTo: '', delay: null as Promise<void> | null, onRead: () => {}, ignoreRouteFilter: false }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '', 'http://127.0.0.1')
-    seen.push({ path: url.pathname, auth: req.headers.authorization, query: url.searchParams })
+    seen.push({ method: req.method, path: url.pathname, auth: req.headers.authorization, query: url.searchParams })
     const path = url.pathname.slice(prefix.length)
     if (req.method !== 'GET' || !url.pathname.startsWith(prefix) || path !== `${ROOT}/usage/requests`) {
       respond(res, 404, { error: { message: 'wrong endpoint' } })

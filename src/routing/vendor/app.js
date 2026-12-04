@@ -6676,7 +6676,7 @@ function renderMovable() {
     if (ps.length > 1) { openPlugins(); return; }
     reEdit(ps[0].id);
   };
-  box.append(depLine("", ps.length > 1 ? t("These built-in subscriptions are deprecated: {names}", { names }) : t("{name}'s built-in subscription is deprecated", { name: names }), [t(DEPRECATED_WHY), t("Moving keeps your accounts, models and agents as they are.")].join(locale === "zh" || locale === "zh-TW" || locale === "ja" ? "" : " "), hide, review));
+  box.append(depLine("", ps.length > 1 ? t("These built-in subscriptions are deprecated: {names}", { names }) : t("{name}'s built-in subscription is deprecated", { name: names }), [t(DEPRECATED_WHY), t("Moving keeps your accounts, models and agents as they are.")].join(locale === "zh" ? "" : " "), hide, review));
 }
 
 // discoveryOffLine: subscription accounts are off in Settings › Privacy,
@@ -7608,7 +7608,7 @@ function tile(pr) {
   return b;
 }
 
-// the page's language and its base ("zh-TW", "zh")
+// the page's language ("zh" or "en")
 function pageLangs() {
   const l = document.documentElement.lang || "en";
   return [l, l.split("-")[0]];
@@ -12627,7 +12627,7 @@ function signInMovesLine(p, agent) {
   const on = m.share >= 100
     ? t("When the account {agent} is signed in to is used up, magpie signs it in to the next ticked account with room.", { agent })
     : t("When the account {agent} is signed in to reaches {share}%, magpie signs it in to the next ticked account with room.", { agent, share: m.share });
-  return on + (locale === "zh" || locale === "zh-TW" || locale === "ja" ? "" : " ") + (m.back ? t("It goes back to the first once that has room again.") : t("It stays on that one till it runs low too."));
+  return on + (locale === "zh" ? "" : " ") + (m.back ? t("It goes back to the first once that has room again.") : t("It stays on that one till it runs low too."));
 }
 function renderRouting(p) {
   const routingNow = () => draft.routing ?? (p.routing || "");
@@ -16400,15 +16400,14 @@ function periodDays(p) {
 }
 const dayOfKey = (k) => new Date(k + "T12:00:00");
 // a count as a short number: 133M, and 1.33 亿, 68.1 万 in Chinese with
-// Settings' 万/亿 units (chineseUnits), 億 and 萬 in Traditional — every
+// Settings' 万/亿 units (chineseUnits) — every
 // count on the Usage page and in the panel, tokens or requests, says it
 // this one way
 let chineseUnits = false, inUncached = false;
 function fmtN(n) {
-  if ((locale === "zh" || locale === "zh-TW") && chineseUnits) {
-    const tw = locale === "zh-TW";
-    if (n >= 1e8) return +(n / 1e8).toFixed(2) + (tw ? " 億" : " 亿");
-    if (n >= 1e4) return +(n / 1e4).toFixed(1) + (tw ? " 萬" : " 万");
+  if (locale === "zh" && chineseUnits) {
+    if (n >= 1e8) return +(n / 1e8).toFixed(2) + " 亿";
+    if (n >= 1e4) return +(n / 1e4).toFixed(1) + " 万";
     return String(n);
   }
   if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
@@ -19679,7 +19678,7 @@ function openSessCombo(anchor, all, opts, value, choose, head) {
 }
 
 const THEMES = [["system", "System"], ["light", "Light"], ["dark", "Dark"]];
-const LOCALES = [["system", "System"], ["en", "English"], ["zh", "简体中文"], ["zh-TW", "繁體中文"], ["ja", "日本語"], ["de", "Deutsch"]];
+const LOCALES = [["system", "System"], ["en", "English"], ["zh", "简体中文"]];
 const TRAYS = [["panel", "Open the quick panel"], ["window", "Open the main window"]];
 const CURRENCIES = [["usd", "$ USD"], ["cny", "¥ CNY"], ["provider", "By provider"]];
 // The text size is the windows' own zoom, as a browser's Ctrl/Cmd +: the
@@ -20976,7 +20975,7 @@ function renderTrayUsage(s, keep) {
   // the currency rows, in currencyprefs.js
   import("./currencyprefs.js").then(() => currencyPrefs(s, keep), () => {});
   // 万 and 亿 are Chinese's alone: in English a count is always K, M and B
-  $("#unitsRow").hidden = locale !== "zh" && locale !== "zh-TW";
+  $("#unitsRow").hidden = locale !== "zh";
   $("#unitsSegs").replaceChildren(segs([[false, t("K / M / B")], [true, t("万 / 亿")]], !!s.chineseUnits,
     (v) => savePrefs({ ...keep, chineseUnits: v })));
   $("#inUncachedSegs").replaceChildren(segsOO(s.inUncached, (v) => savePrefs({ ...keep, inUncached: v })));

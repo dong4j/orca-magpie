@@ -14,7 +14,9 @@
 orca plugin install dong4j/orca-magpie --json
 ```
 
-首次安装时，Orca 会返回 `approval_required`。核对发布者与下面列出的访问权限，再按 `error.data.command` 给出的命令批准并完成安装。点击右侧栏的「Magpie 路由」图标，或运行
+Orca 默认安装最新版本标签，没有版本标签时使用默认分支。需要指定版本时，可在 `dong4j/orca-magpie` 后加上 `@<标签或提交>`。下文的双地址表单需要安装包含该改动的版本。
+
+首次安装时，Orca 会返回 `approval_required`。核对发布者与下面列出的访问权限，再按 `error.data.command` 给出的命令批准并完成安装。点击右侧栏的「Magpie」图标，或运行
 
 ```sh
 orca plugin open dong4j.magpie-router --panel magpie-router --json
@@ -22,9 +24,13 @@ orca plugin open dong4j.magpie-router --panel magpie-router --json
 
 ## 配置与使用
 
-在面板顶部打开「管理实例」，填写名称和 HTTP 或 HTTPS 网关地址。地址支持反向代理路径。一个 URL 可以同时包含 `?k=…&gateway_key=…`。浏览器链接保留 `k`、路径和其他普通参数，并移除 `gateway_key`。侧栏读取路由与用量时通过 `Authorization: Bearer` 使用 Gateway Key。跨机读取需要获准共享的网关。编辑同一地址可沿用已保存的密钥，修改网关地址会解除原密钥的绑定。
+在面板顶部打开「管理实例」，填写名称和 **Gateway URL**，例如 `http://127.0.0.1:3425`。网关需要密钥时可附 `?gateway_key=…`，侧栏通过 `Authorization: Bearer` 请求头使用该密钥。跨机读取需要获准共享的网关。
 
-本机回环地址可读取完整实时 trace。其他地址读取 Magpie 开放的路由事件，详情取决于网关返回的数据。底栏「用量」显示当前实例的汇总、趋势和排行，支持按时段、供应商和网关提供的电脑列表筛选。「在浏览器打开」使用实例配置的 Magpie Web 登录链接。
+「在浏览器打开」使用选填的 **Web URL**，例如 `http://127.0.0.1:3430`。网页登录需要密钥时可附 `?k=…`。两个地址都支持 HTTP、HTTPS、反代路径和普通查询参数。编辑同一地址时可省略已保存的密钥。修改地址只解绑该地址的密钥，清空 Web URL 会一起清除 Web Key。旧实例保留各自已保存的地址和密钥，可在表单里分别检查。
+
+直连本机回环网关可读取完整实时 trace。远程网关和带反代路径的网关读取 Magpie 开放的路由事件，详情取决于网关返回的数据。底栏「用量」显示当前实例的汇总、趋势和排行，支持按时段、供应商和网关提供的电脑列表筛选。
+
+面板自动跟随 Orca 界面语言。简体中文和繁体中文均显示简体中文，其余语言显示英文。
 
 ## Worker 网络访问与 Orca 权限
 

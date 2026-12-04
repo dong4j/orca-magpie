@@ -35,8 +35,11 @@ export function terminalRecord(records: RequestRecord[]): RequestRecord | undefi
 }
 
 /** Keep the observed provider and reply model together, with the vendor behind an aggregator when named. */
-export function destination(record: RequestRecord): string {
+export function destination(record: RequestRecord, language: 'en' | 'zh'): string {
   const { provider, upstream, served, wire, model } = record
-  const vendor = upstream && provider && upstream !== provider ? `${upstream}（经 ${provider}）` : upstream || provider
-  return `${vendor || '供应商未记录'} · ${served || wire || model || '模型未记录'}`
+  const chinese = language === 'zh'
+  const vendor = upstream && provider && upstream !== provider
+    ? (chinese ? `${upstream}（经 ${provider}）` : `${upstream} (via ${provider})`)
+    : upstream || provider
+  return `${vendor || (chinese ? '供应商未记录' : 'Provider unrecorded')} · ${served || wire || model || (chinese ? '模型未记录' : 'Model unrecorded')}`
 }

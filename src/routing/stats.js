@@ -1,9 +1,10 @@
 /** Paginated request-history summaries from the public gateway ledger. */
 import { destination, groupRoutes, terminalRecord } from '../routes.ts';
+import { copy, panelLanguage } from './panel-language.ts';
 
 /** Preserve the trace above and keep history filters and paging independent of Usage. */
 export function mountRequestHistory(parent, instance, request, noteAccounts, signal) {
-  const formatDate = new Intl.DateTimeFormat('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+  const formatDate = new Intl.DateTimeFormat(panelLanguage, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
   const ledger = el('details', 'orca-data-section'), rows = el('div', 'list');
   const status = el('p', 'note');
   status.setAttribute('role', 'status');
@@ -11,33 +12,34 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
   filter.type = 'button';
   filter.setAttribute('aria-haspopup', 'menu');
   const options = [
-    { v: 'failed', name: '失败', note: '' },
-    { v: 'retried', name: '重试成功', note: '' },
+    { v: 'failed', name: copy('Failed', '失败'), note: '' },
+    { v: 'retried', name: copy('Succeeded on retry', '重试成功'), note: '' },
   ];
-  const next = el('button', 'text', '加载更早的摘要');
-  const refresh = el('button', 'text', '刷新摘要');
+  const next = el('button', 'text', copy('Load older summaries', '加载更早的摘要'));
+  const refresh = el('button', 'text', copy('Refresh summaries', '刷新摘要'));
   const title = el('summary', 'orca-ledger-title');
   const chevron = svg(CHEV_R, 14);
   chevron.setAttribute('aria-hidden', 'true');
-  title.append(chevron, el('span', '', '请求历史 · 网关用量摘要'));
+  title.append(chevron, el('span', '', copy('Request history · Gateway usage summaries', '请求历史 · 网关用量摘要')));
   const toolbar = el('div', 'orca-ledger-toolbar');
   toolbar.append(filter, refresh);
   const body = el('div', 'orca-ledger-body');
-  body.append(toolbar, el('p', 'note', 'Magpie 未开放按日完整历史。下方为用量接口保留的摘要，不能用于原版回放。'), status, rows, next);
+  body.append(toolbar, el('p', 'note', copy('Magpie provides usage summaries here. Full daily history and replay are unavailable.', 'Magpie 未开放按日完整历史。下方为用量接口保留的摘要，不能用于原版回放。')), status, rows, next);
   ledger.append(title, body);
   parent.append(ledger);
   let offset = 0, records = [], reading, selectedFilter = '';
 
   function renderFilter() {
-    const label = '用量摘要筛选';
-    sessPick(filter, '全部', selectedFilter, options, label, (value) => {
+    const label = copy('Usage summary filter', '用量摘要筛选');
+    const all = copy('All', '全部');
+    sessPick(filter, all, selectedFilter, options, label, (value) => {
       selectedFilter = value;
       renderFilter();
       filter.focus({ preventScroll: true });
       void load(true);
     });
-    const selectedLabel = options.find(({ v }) => v === selectedFilter)?.name ?? '全部';
-    filter.setAttribute('aria-label', `${label}：${selectedLabel}`);
+    const selectedLabel = options.find(({ v }) => v === selectedFilter)?.name ?? all;
+    filter.setAttribute('aria-label', `${label}${copy(': ', '：')}${selectedLabel}`);
   }
 
   async function load(reset) {
@@ -50,7 +52,7 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
       rows.replaceChildren();
     }
     next.disabled = true;
-    status.textContent = '正在读取用量摘要…';
+    status.textContent = copy('Loading usage summaries…', '正在读取用量摘要…');
     try {
       const result = await request('gateway.requests', { id: instance.id, offset, filter: selectedFilter || 'all' }, pending);
       if (pending.aborted) return;
@@ -65,12 +67,13 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
         const details = el('details', 'orca-ledger-row');
         const summary = el('summary');
         summary.append(el('span', 'note', Number.isFinite(time) ? formatDate.format(time) : '—'),
-          el('b', '', observed.requested || observed.model || '未记录模型'),
-          el('span', '', last?.outcome === 'answered' || last?.outcome === 'retried' ? destination(last) : last ? `HTTP ${last.status || '—'}` : '终态未记录'));
+          el('b', '', observed.requested || observed.model || copy('Model unrecorded', '未记录模型')),
+          el('span', '', last?.outcome === 'answered' || last?.outcome === 'retried'
+            ? destination(last, panelLanguage) : last ? `HTTP ${last.status || '—'}` : copy('Final outcome unrecorded', '终态未记录')));
         const attempts = el('div', 'orca-ledger-attempts');
         details.append(summary, attempts);
         const draw = (items) => attempts.replaceChildren(...items.map((row) =>
-          el('p', 'note', `${destination(row)} · HTTP ${row.status || '—'}${row.errorType ? ` · ${row.errorType}` : ''}`)));
+          el('p', 'note', `${destination(row, panelLanguage)} · HTTP ${row.status || '—'}${row.errorType ? ` · ${row.errorType}` : ''}`)));
         draw(group.records);
         if (group.routeId !== null) details.addEventListener('toggle', async () => {
           if (!details.open) return;
@@ -81,7 +84,7 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
         });
         return details;
       }));
-      status.textContent = groups.length ? `已读取 ${offset} 条用量记录` : '没有匹配的用量记录。';
+      status.textContent = groups.length ? copy(`Usage records loaded: ${offset}`, `已读取 ${offset} 条用量记录`) : copy('No matching usage records.', '没有匹配的用量记录。');
       next.hidden = offset >= result.total || !result.rows.length;
       next.disabled = false;
     } catch (error) { if (!pending.aborted) status.textContent = error.message; }

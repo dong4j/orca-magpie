@@ -2,21 +2,28 @@
 import { EventTrace } from './event-trace.js';
 import { mountUsage } from './usage.js';
 import { mountRequestHistory } from './stats.js';
-import { WEB_KEY_ONLY } from '../protocol.ts';
+import { GATEWAY_REQUIRED, WEB_NOT_CONFIGURED } from '../protocol.ts';
+import { copy, panelLanguage } from './panel-language.ts';
 
 const byId = (id) => document.getElementById(id);
 const selector = byId('orca-instance');
 const configure = byId('orca-configure');
 const openBrowser = byId('orca-open-browser');
 const form = byId('orca-instance-form');
-const urlInput = form.elements.url;
+const gatewayInput = form.elements.url;
+const webInput = form.elements.webUrl;
+const formFeedback = byId('orca-instance-feedback');
 const removeDialog = byId('orca-remove-confirm');
 const banner = byId('orca-route-status');
 const lifetime = new AbortController();
 let configuration, instance, operation = false, draftId;
 const feed = new EventTrace();
 let source, online = false;
-const unavailable = '当前网关接口未提供此数据。';
+const unavailable = copy('This gateway endpoint does not provide these data.', '当前网关接口未提供此数据。');
+const unavailableAction = copy('Authorize this action on the official Magpie page.', '此操作需要在 Magpie 官方页面中授权执行。');
+
+/** Only worker-authored messages are safe to show when opening a Web sign-in link fails. */
+class PanelRequestError extends Error {}
 
 function note(text, error = false) {
   banner.textContent = text;
@@ -25,7 +32,7 @@ function note(text, error = false) {
 
 async function request(name, input, signal = lifetime.signal) {
   const response = await window.orca.plugin.request(name, input, { signal, timeoutMs: 40_000 });
-  if (!response.ok) throw new Error(response.message);
+  if (!response.ok) throw new PanelRequestError(copy(response.messageEn, response.message));
   if (signal.aborted) throw signal.reason;
   return response.value;
 }
@@ -41,56 +48,49 @@ async function read(kind, input = {}, signal = lifetime.signal) {
   return JSON.parse(parts.join(''));
 }
 
-function webPreference(id, url) { return `orca-magpie:web:${id}:${url}`; }
-
-/** External navigation is a user gesture and uses only the explicitly supplied Web address. */
-async function external(view, params = {}) {
-  const base = instance && (instance.webUrl || window.localStorage.getItem(webPreference(instance.id, instance.url)));
-  if (!base || !window.orca.shell) {
-    note('请先在「管理实例」填写该实例的 Magpie Web 地址，再打开官方页面。');
-    return false;
-  }
-  const url = new URL(base);
-  for (const [key, value] of Object.entries({ view, ...params })) url.searchParams.set(key, value);
-  try { return (await window.orca.shell.openExternal(url.href)).opened; }
-  catch { note('Orca 无法打开 Magpie Web 页面。', true); return false; }
-}
-
 function renderConfig() {
   selector.replaceChildren(...configuration.instances.map(({ id, name }) => new Option(name, id, false, id === configuration.selectedId)));
-  if (!configuration.instances.length) selector.append(new Option('未配置实例', ''));
+  if (!configuration.instances.length) selector.append(new Option(copy('No instances configured', '未配置实例'), ''));
   selector.disabled = configuration.instances.length < 2;
 }
 
 /** Read the launch URL in the click handler and keep it out of the DOM. */
 async function launchWeb() {
   if (operation || !instance) return;
-  if (!window.orca.shell) { note('当前 Orca 窗口无法打开系统浏览器。', true); return; }
+  if (!instance.webUrl) {
+    if (form.hidden || draftId !== instance.id) edit(instance, webInput);
+    else webInput.focus();
+    formFeedback.textContent = WEB_NOT_CONFIGURED[panelLanguage];
+    return;
+  }
+  if (!window.orca.shell) { note(copy('This Orca window cannot open the default browser.', '当前 Orca 窗口无法打开系统浏览器。'), true); return; }
   const id = instance.id;
   openBrowser.disabled = true;
   try {
     const url = await request('instances.webLaunch', { id });
     if (operation || selector.value !== id || lifetime.signal.aborted) return;
     const result = await window.orca.shell.openExternal(url);
-    if (result.opened) note('已在默认浏览器打开 Magpie Web。');
-    else if (result.reason !== 'cancelled') note('Orca 未能打开浏览器，请在可见窗口中重试。', true);
+    if (result.opened) note(copy('Opened Magpie Web in the default browser.', '已在默认浏览器打开 Magpie Web。'));
+    else if (result.reason !== 'cancelled') note(copy('Orca could not open the browser. Try again in a visible window.', 'Orca 未能打开浏览器，请在可见窗口中重试。'), true);
   } catch (error) {
-    if (!lifetime.signal.aborted) note(/^该实例/.test(error.message)
-      ? error.message : 'Orca 无法打开 Magpie Web，请重试。', true);
+    if (!lifetime.signal.aborted) note(error instanceof PanelRequestError
+      ? error.message : copy('Orca could not open Magpie Web. Try again.', 'Orca 无法打开 Magpie Web，请重试。'), true);
   } finally {
     if (!lifetime.signal.aborted) openBrowser.disabled = false;
   }
 }
 
-function edit(item) {
+function edit(item, focus = form.elements.name) {
   draftId = item?.id;
   form.reset();
   form.elements.name.value = item?.name || '';
-  urlInput.value = item?.url || item?.webUrl || '';
+  gatewayInput.value = item?.url || '';
+  webInput.value = item?.webUrl || '';
+  formFeedback.textContent = '';
   byId('orca-instance-actions').hidden = !item;
   form.hidden = false;
   configure.setAttribute('aria-expanded', 'true');
-  form.elements.name.focus();
+  focus.focus();
 }
 
 /** Reload the frame as a unit, so upstream global handlers, SVG flights and caches cannot cross instances. */
@@ -100,7 +100,7 @@ function restart() {
   location.reload();
 }
 
-async function update(action, after) {
+async function update(action, after, onError = (error) => note(error.message, true)) {
   if (operation) return;
   operation = true;
   try {
@@ -109,8 +109,20 @@ async function update(action, after) {
     restart();
   } catch (error) {
     renderConfig();
-    note(error.message, true);
+    onError(error);
   } finally { operation = false; }
+}
+
+function finishInstanceEdit(next) {
+  // Older frames cached a Web preference outside the worker. Retire it only after a successful edit.
+  const former = configuration.instances.find(({ id }) => id === draftId);
+  if (former) {
+    const current = next.instances.find(({ id }) => id === draftId);
+    if (!current || current.url !== former.url || current.webUrl !== former.webUrl) {
+      window.localStorage.removeItem(`orca-magpie:web:${former.id}:${former.url}`);
+    }
+  }
+  if (next.warning) sessionStorage.setItem('orca-magpie:warning', next.warning[panelLanguage]);
 }
 
 function connectControls() {
@@ -130,21 +142,22 @@ function connectControls() {
   };
   removeDialog.onclose = () => {
     if (removeDialog.returnValue !== 'remove' || !draftId) return;
-    const former = configuration.instances.find(({ id }) => id === draftId);
-    void update(() => request('instances.remove', { id: draftId }), () => {
-      window.localStorage.removeItem(webPreference(former.id, former.url));
-    });
+    void update(() => request('instances.remove', { id: draftId }), finishInstanceEdit);
   };
   selector.onchange = () => void update(() => request('instances.select', { id: selector.value }));
   form.onsubmit = (event) => {
     event.preventDefault();
-    const name = form.elements.name.value;
-    const url = urlInput.value;
-    const former = configuration.instances.find(({ id }) => id === draftId);
-    void update(() => request('instances.save', { ...(draftId ? { id: draftId } : {}), name, url }), (next) => {
-      const item = next.instances.find(({ id }) => id === draftId);
-      if (former?.url && former.url !== item?.url) window.localStorage.removeItem(webPreference(former.id, former.url));
-      if (next.warning) sessionStorage.setItem('orca-magpie:warning', next.warning);
+    if (operation) return;
+    const { name } = form.elements;
+    const draft = { ...(draftId ? { id: draftId } : {}), name: name.value, url: gatewayInput.value, webUrl: webInput.value };
+    formFeedback.textContent = '';
+    // Cancel only discards an unsent draft. A save already sent to the worker must settle.
+    for (const control of form.elements) control.disabled = true;
+    void update(() => request('instances.save', draft), finishInstanceEdit, (error) => {
+      formFeedback.textContent = error instanceof PanelRequestError ? error.message
+        : copy('Could not save the instance. Try again.', '无法保存实例，请重试。');
+    }).finally(() => {
+      for (const control of form.elements) control.disabled = false;
     });
   };
 }
@@ -167,7 +180,8 @@ async function routingFetch(url) {
         const batch = await read('events', { cursor: feed.cursor });
         trace = batch.reset ? feed.snapshot(await read('snapshot')) : feed.apply(batch.events);
       }
-      if (!online) note(source === 'trace' ? '本机实时路由' : '远程实时事件 · 仅显示已观察到的供应商和模型');
+      if (!online) note(source === 'trace' ? copy('Local live routing', '本机实时路由') :
+        copy('Remote live events · Observed providers and models only', '远程实时事件 · 仅显示已观察到的供应商和模型'));
       online = true;
       return response(trace);
     }
@@ -186,11 +200,11 @@ function mountHost() {
     if (typeof input !== 'string' || !input.startsWith('/api/')) return nativeFetch(input, options);
     const url = new URL(input, location.href);
     const method = options?.method || 'GET';
-    if (method !== 'GET') return Promise.resolve(response({ error: '此操作需要在 Magpie 官方页面中授权执行。' }, 403));
+    if (method !== 'GET') return Promise.resolve(response({ error: unavailableAction }, 403));
     return routingFetch(url).catch((error) => {
       if (url.pathname === '/api/gateway/trace' && !lifetime.signal.aborted) {
         online = false;
-        note(error.message || '无法读取实时路由。', true);
+        note(error.message || copy('Could not read live routing.', '无法读取实时路由。'), true);
       }
       return response({ error: error.message }, 502);
     });
@@ -203,7 +217,7 @@ function mountHost() {
   const prefix = `orca-magpie:${instance.id}:${instance.url}:`;
   // The original scripts' localStorage calls all share this frame-local binding.
   window.routingHost = {
-    instance, source, external, note, unavailable,
+    instance, source, note, unavailable, unavailableAction,
     storage: {
       getItem: (key) => saved.getItem(prefix + key),
       setItem: (key, value) => saved.setItem(prefix + key, value),
@@ -211,7 +225,7 @@ function mountHost() {
     },
   };
   if (window.routingHost.storage.getItem('magpie.maskEmails') === null) window.routingHost.storage.setItem('magpie.maskEmails', '1');
-  window.bootPrefs = { web: true, lang: window.orca.locale, version: '0.1.4916' };
+  window.bootPrefs = { web: true, lang: panelLanguage, version: '0.1.4916' };
 }
 
 function script(path) {
@@ -219,13 +233,18 @@ function script(path) {
     const element = document.createElement('script');
     element.src = new URL(path, document.baseURI).href;
     element.onload = resolve;
-    element.onerror = () => reject(new Error(`无法加载路由资产 ${path}`));
+    element.onerror = () => reject(new Error(copy(`Could not load routing asset ${path}`, `无法加载路由资产 ${path}`)));
     document.head.append(element);
   });
 }
 
 async function start() {
   const root = document.documentElement;
+  if (panelLanguage === 'zh') {
+    root.lang = 'zh-CN';
+    for (const element of document.querySelectorAll('[data-orca-zh]')) element.textContent = element.dataset.orcaZh;
+    for (const element of document.querySelectorAll('[data-orca-aria-zh]')) element.setAttribute('aria-label', element.dataset.orcaAriaZh);
+  }
   const syncTheme = (scheme) => { root.dataset.theme = scheme; };
   syncTheme(root.classList.contains('light') ? 'light' : 'dark');
   window.orca.on('theme', ({ colorScheme }) => syncTheme(colorScheme));
@@ -234,11 +253,11 @@ async function start() {
   connectControls();
   instance = configuration.instances.find(({ id }) => id === configuration.selectedId);
   openBrowser.hidden = !instance;
-  if (!instance) { note('添加 Magpie 网关后即可查看路由。'); edit(); return; }
+  if (!instance) { note(copy('Add a Magpie gateway to view routing.', '添加 Magpie 网关后即可查看路由。')); edit(); return; }
   const warning = sessionStorage.getItem('orca-magpie:warning');
   if (warning) sessionStorage.removeItem('orca-magpie:warning');
-  if (!instance.url) { note(warning || WEB_KEY_ONLY, true); return; }
-  note(warning || '正在连接网关…');
+  if (!instance.url) { note(warning || GATEWAY_REQUIRED[panelLanguage], true); return; }
+  note(warning || copy('Connecting to the gateway…', '正在连接网关…'));
   source = await read('mode');
   mountHost();
   // The original index's dependency order, without the original app's multi-page bootstrap.

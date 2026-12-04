@@ -2,21 +2,25 @@
 import { REQUEST_LIMIT, type RequestPage, type RequestQuery, type RequestRecord, type UsageAnswer } from './protocol'
 
 /** Messages explicitly constructed for the panel are safe to pass over the bridge. */
-export class DisplayError extends Error {}
+export class DisplayError extends Error {
+  constructor(message: string, readonly messageEn: string) {
+    super(message)
+  }
+}
 
 export type Gateway = { url: string; key: string | null }
 type Fields = Record<string, unknown>
 
 export function fields(value: unknown): Fields {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-    throw new DisplayError('数据格式与预期不符。')
+    throw new DisplayError('数据格式与预期不符。', 'Unexpected data format.')
   }
   return value as Fields
 }
 
 function count(value: unknown): number {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-    throw new DisplayError('Magpie 返回了无效的计数。')
+    throw new DisplayError('Magpie 返回了无效的计数。', 'Magpie returned an invalid count.')
   }
   return value
 }
@@ -34,14 +38,20 @@ export async function gatewayRead<T>(gateway: Gateway, path: string, signal: Abo
   try {
     const headers = new Headers({ Accept: accept })
     if (gateway.key) headers.set('Authorization', `Bearer ${gateway.key}`)
-    const response = await fetch(`${gateway.url}${path}`, { headers, redirect: 'manual', signal: requestSignal })
+    const url = new URL(gateway.url)
+    const [endpoint, query] = path.split('?', 2)
+    url.pathname = url.pathname.replace(/\/+$/, '') + endpoint
+    // Keep proxy parameters while giving the operation's filters precedence.
+    if (query && !url.search) url.search = query
+    else if (query) for (const [name, value] of new URLSearchParams(query)) url.searchParams.set(name, value)
+    const response = await fetch(url, { headers, redirect: 'manual', signal: requestSignal })
     // Reads may handle an endpoint-specific status (for example an expired SSE cursor).
     return await read(response)
   } catch (error) {
     if (error instanceof DisplayError) throw error
-    if (deadline.aborted) throw new DisplayError('网关响应超时。')
-    if (signal.aborted) throw new DisplayError('请求已取消。')
-    throw new DisplayError('无法连接网关。请检查地址、网络或 TLS 证书。')
+    if (deadline.aborted) throw new DisplayError('网关响应超时。', 'The gateway request timed out.')
+    if (signal.aborted) throw new DisplayError('请求已取消。', 'The request was canceled.')
+    throw new DisplayError('无法连接网关。请检查地址、网络或 TLS 证书。', 'Could not connect to the gateway. Check its address, network, or TLS certificate.')
   }
 }
 
@@ -49,10 +59,10 @@ export async function checkGatewayResponse(response: Response): Promise<void> {
   if (response.ok) return
   const status = response.status
   await response.body?.cancel()
-  if (status >= 300 && status < 400) throw new DisplayError('网关返回了重定向，请填写实际网关地址。')
-  if (status === 401) throw new DisplayError('网关认证失败（HTTP 401）。请检查 Gateway Key。')
-  if (status === 403) throw new DisplayError('网关拒绝访问（HTTP 403）。请检查网关共享设置及密钥权限。')
-  throw new DisplayError(`网关返回 HTTP ${status}。`)
+  if (status >= 300 && status < 400) throw new DisplayError('网关返回了重定向，请填写实际网关地址。', 'The gateway returned a redirect. Enter its actual address.')
+  if (status === 401) throw new DisplayError('网关认证失败（HTTP 401）。请检查 Gateway Key。', 'Gateway authentication failed (HTTP 401). Check the Gateway Key.')
+  if (status === 403) throw new DisplayError('网关拒绝访问（HTTP 403）。请确认 Gateway URL 指向网关，并检查共享设置与密钥权限。', 'The gateway denied access (HTTP 403). Check that Gateway URL points to the gateway, then check its sharing settings and key permissions.')
+  throw new DisplayError(`网关返回 HTTP ${status}。`, `The gateway returned HTTP ${status}.`)
 }
 
 export function readJSON(gateway: Gateway, path: string, signal: AbortSignal, timeout?: number): Promise<Fields> {
@@ -62,7 +72,7 @@ export function readJSON(gateway: Gateway, path: string, signal: AbortSignal, ti
       return fields(await response.json())
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') throw error
-      throw new DisplayError('Magpie 返回了无效的 JSON。请检查网关地址。')
+      throw new DisplayError('Magpie 返回了无效的 JSON。请检查网关地址。', 'Magpie returned invalid JSON. Check the gateway address.')
     }
   }, timeout)
 }
@@ -102,7 +112,7 @@ export async function readRequests(gateway: Gateway, query: RequestQuery, signal
   if (query.routeId) search.set('route', String(query.routeId))
   else if (query.filter !== 'all') search.set(query.filter, '1')
   const page = await readJSON(gateway, `/v1/magpie/usage/requests?${search}`, signal)
-  if (!Array.isArray(page.rows)) throw new DisplayError('Magpie 未返回请求列表。')
+  if (!Array.isArray(page.rows)) throw new DisplayError('Magpie 未返回请求列表。', 'Magpie did not return a request list.')
   const rows = page.rows.map((row) => requestRecord(row, gateway.key))
   // A gateway predating the route filter may ignore it. Its unrelated rows cannot become attempts.
   return { rows: query.routeId ? rows.filter((row) => row.routeId === query.routeId) : rows, offset: count(page.offset), total: count(page.total) }
@@ -122,7 +132,7 @@ export async function readUsage(gateway: Gateway, search: URLSearchParams, signa
   const data: UsageAnswer = { total: count(answer.total) }
   for (const name of ['input', 'output', 'cache_read', 'cache_write', 'cache_unknown', 'cache_unknown_calls', 'calls', 'errors', 'retried', 'unpriced', 'cost']) {
     const value = answer[name] ?? 0
-    if (typeof value !== 'number' || !Number.isFinite(value)) throw new DisplayError('Magpie 返回了无效的用量数值。')
+    if (typeof value !== 'number' || !Number.isFinite(value)) throw new DisplayError('Magpie 返回了无效的用量数值。', 'Magpie returned an invalid usage value.')
     data[name] = value
   }
   for (const name of ['period', 'bucket', 'day', 'provider', 'computer']) {

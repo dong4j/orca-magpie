@@ -1,5 +1,7 @@
 /** The real worker network boundary, exercised against independent Magpie-shaped HTTP servers. */
 import assert from 'node:assert/strict'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { Result, UsageAnswer, UsageQuery } from './protocol'
 import { gate, startGateway } from './test-gateways'
@@ -188,6 +190,13 @@ test('sanitizes saved Web destinations, restoring only the selected instance Web
     assert.equal(value(await worker.request('instances.get')).instances[0].webUrl, 'http://127.0.0.1:34999/panel?theme=dark#usage')
     assert.equal(value(await launch('legacy')), 'http://127.0.0.1:34999/panel?k=inline&theme=dark#usage')
     assert.equal((await launch('encrypted')).ok, false)
+    assert.match(JSON.stringify(await worker.request('routing.read', { id: 'legacy', kind: 'mode' })), /Gateway URL/)
+    const legacy = value(await worker.request('instances.get')).instances[0]
+    const migrated = value(await worker.request('instances.save', { id: legacy.id, name: legacy.name, url: 'https://gateway.invalid/magpie', webUrl: legacy.webUrl }))
+    assert.equal(migrated.selectedId, 'legacy')
+    assert.equal(value(await launch('legacy')), 'http://127.0.0.1:34999/panel?theme=dark&k=inline#usage')
+    assert.ok(Object.values(host.data().secrets).includes('inline'))
+    assert.doesNotMatch(JSON.stringify([migrated, host.data().storage, worker.logs]), /inline|\bk=|gateway_key=/)
     value(await worker.request('instances.select', { id: 'encrypted' }))
     assert.equal(value(await launch('encrypted')), 'http://127.0.0.1:34999/web?a=1&k=web-launch-fixture#tab')
     assert.equal((await launch('legacy')).ok, false)
@@ -199,96 +208,142 @@ test('sanitizes saved Web destinations, restoring only the selected instance Web
   }
 })
 
-test('uses both keys from one saved URL and keeps their destinations separate', async () => {
+test('reads only the Gateway and launches only the Web address on distinct loopback listeners', async () => {
   const gatewayKey = 'fixture-route-key'
   const webKey = 'fixture-browser-key'
   const gateway = await startGateway('studio', gatewayKey, '/magpie')
+  const webSeen: Array<[string | undefined, string | undefined, string | undefined]> = []
+  const web = createServer((req, res) => {
+    webSeen.push([req.method, req.url, req.headers.authorization])
+    res.writeHead(req.url?.startsWith('/panel?') ? 200 : 403).end()
+  })
+  const listening = gate()
+  web.listen(0, '127.0.0.1', listening.release)
+  await listening.promise
+  const webOrigin = `http://127.0.0.1:${(web.address() as AddressInfo).port}`
   const host = mockHost()
   const worker = await mountWorker(main, { host })
   try {
-    const name = 'Both keys'
-    const url = `${gateway.url}/?k=${webKey}&theme=dark&gateway_key=${gatewayKey}&tag=one&tag=two`
-    const saved = value(await worker.request('instances.save', { name, url }))
+    const name = 'Dual address fixture'
+    const url = `${gateway.url}?tenant=fixture&tag=a&tag=b&period=unused`
+    const webUrl = `${webOrigin}/panel?theme=dark&tag=one&tag=two#usage`
+    const saved = value(await worker.request('instances.save', { name,
+      url: `${url}&gateway_key=${gatewayKey}`,
+      webUrl: `${webOrigin}/panel?k=${webKey}&theme=dark&tag=one&tag=two#usage`,
+    }))
     const id = saved.selectedId!
-    assert.deepEqual(saved.instances, [{ id, name, url: gateway.url, hasKey: true, webUrl: `${gateway.url}/?theme=dark&tag=one&tag=two` }])
-    assert.equal(value(await worker.request('instances.webLaunch', { id })), `${gateway.url}/?theme=dark&tag=one&tag=two&k=${webKey}`)
-    value(await worker.request('gateway.requests', { id, filter: 'all', offset: 0 }))
-    assert.deepEqual(gateway.seen.map(({ path, auth, query }) => [path, auth, query.toString()]), [
-      ['/magpie/v1/magpie/usage/requests', `Bearer ${gatewayKey}`, 'period=all&offset=0&limit=25&via=through']
+    const read = () => worker.request('gateway.requests', { id, filter: 'all', offset: 0 })
+    const launch = () => worker.request('instances.webLaunch', { id })
+    assert.deepEqual(saved.instances, [{ id, name, url, webUrl, hasKey: true }])
+    assert.deepEqual(value(await worker.request('instances.get')), saved)
+    value(await read())
+    value(await worker.request('routing.read', { id, kind: 'usage', period: 'today' }))
+    assert.deepEqual(webSeen, [])
+    const destination = value(await launch())
+    assert.equal(destination, `${webOrigin}/panel?theme=dark&tag=one&tag=two&k=${webKey}#usage`)
+    assert.equal((await fetch(destination)).status, 200)
+    assert.deepEqual(webSeen, [['GET', `/panel?theme=dark&tag=one&tag=two&k=${webKey}`, undefined]])
+    assert.deepEqual(gateway.seen.map(({ method, path, auth, query }) => [method, path, auth, query.toString()]), [
+      ['GET', '/magpie/v1/magpie/usage/requests', `Bearer ${gatewayKey}`, 'tenant=fixture&tag=a&tag=b&period=all&offset=0&limit=25&via=through'],
+      ['GET', '/magpie/v1/magpie/usage/requests', `Bearer ${gatewayKey}`, 'tenant=fixture&tag=a&tag=b&period=today&limit=1'],
     ])
 
+    const save = (url: string, webUrl?: string) => worker.request('instances.save', { id, name, url, webUrl })
+    assert.deepEqual(value(await save(url, webUrl)), saved)
+    const originalSecrets = host.data().secrets
     host.respond('storage.set', () => { throw hostError('action_failed', 'simulated write failure') })
-    const update = await worker.request('instances.save', { id, name, url: `${gateway.url}/?gateway_key=fixture-new-route-key&k=fixture-new-browser-key` })
-    assert.equal(update.ok, false)
+    assert.equal((await save(`${url}&gateway_key=new-route-fixture`, `${webOrigin}/different?k=new-browser-fixture`)).ok, false)
     assert.deepEqual(value(await worker.request('instances.get')), saved)
-    assert.deepEqual(Object.values(host.data().secrets).sort(), [webKey, gatewayKey].sort())
-    assert.doesNotMatch(JSON.stringify([saved, host.data().storage, worker.logs]), /fixture-(route|browser)-key/)
+    assert.deepEqual(host.data().secrets, originalSecrets)
+    assert.equal(value(await launch()), destination)
+    assert.doesNotMatch(JSON.stringify([saved, host.data().storage, worker.logs]), /fixture-(route|browser)-key|\bk=|gateway_key=/)
+    // A Web endpoint forwarding statistics may refuse them, even on loopback.
+    const deniedWorker = await mountWorker(main)
+    try {
+      const wrong = value(await deniedWorker.request('instances.save', { name, url: webOrigin }))
+      const denied = await deniedWorker.request('gateway.requests', { id: wrong.selectedId!, filter: 'all', offset: 0 })
+      assert.match(JSON.stringify(denied), /HTTP 403.*Gateway URL/)
+      assert.deepEqual(webSeen.at(-1), ['GET', '/v1/magpie/usage/requests?period=all&offset=0&limit=25&via=through', undefined])
+    } finally {
+      await deniedWorker.deactivate()
+    }
   } finally {
-    await Promise.all([worker.deactivate(), gateway.stop()])
+    const closed = Promise.withResolvers<void>()
+    web.close((error) => error ? closed.reject(error) : closed.resolve())
+    web.closeAllConnections()
+    await Promise.all([worker.deactivate(), gateway.stop(), closed.promise])
   }
 })
 
-test('preserves v1 instances and never treats a Web sign-in link as a gateway credential', async () => {
+test('keeps each key on its existing address and rejects credentials in the wrong field', async () => {
   const gatewayKey = 'fixture-gateway-alpha'
-  // A Web administrator can choose this value too. The parameter determines its use.
-  const webKey = `sk-magpie-key-${'a'.repeat(48)}`
-  const replacement = 'fixture-web-key-beta'
+  const webKey = 'fixture-web-key-beta'
   const gateway = await startGateway('studio', gatewayKey)
   const id = 'legacy-studio'
+  const webUrl = `${gateway.url}/?theme=dark`
   const host = mockHost({ storage: { 'instances-v1': {
-    instances: [{ id, name: 'Studio', url: gateway.url, secretRef: 'old-ref' }], selectedId: id
-  } }, secrets: { 'old-ref': gatewayKey } })
+    // The old form could save both destinations at the same origin.
+    instances: [{ id, name: 'Studio', url: gateway.url, secretRef: 'old-gateway', webUrl, webSecretRef: 'old-web' }], selectedId: id
+  } }, secrets: { 'old-gateway': gatewayKey, 'old-web': webKey } })
   const worker = await mountWorker(main, { host })
   try {
+    const save = (url: string, webUrl?: string) => worker.request('instances.save', { id, name: 'Studio', url, webUrl })
+    const read = () => worker.request('gateway.requests', { id, filter: 'all', offset: 0 })
+    const launch = () => worker.request('instances.webLaunch', { id })
     const original = value(await worker.request('instances.get'))
-    assert.deepEqual(original, { instances: [{ id, name: 'Studio', url: gateway.url, hasKey: true }], selectedId: id })
-    const web = value(await worker.request('instances.save', { name: 'Web', url: `${gateway.url}/?k=${webKey}` }))
-    const webId = web.instances[1].id
-    assert.deepEqual(web.instances[1], { id: webId, name: 'Web', url: null, webUrl: `${gateway.url}/`, hasKey: false })
-    assert.equal(web.selectedId, id)
-    value(await worker.request('instances.select', { id: webId }))
-    assert.deepEqual(await worker.request('gateway.requests', { id: webId, filter: 'all', offset: 0 }), { ok: false, message: 'Web Key 已加密保存，仅用于 Magpie 网页登录。跨机读取路由需要网关地址和 Gateway Key。' })
-    assert.equal((await worker.request('routing.read', { id: webId, kind: 'mode' })).ok, false)
-    assert.equal(gateway.seen.length, 0)
-
-    const renamed = value(await worker.request('instances.save', { id: webId, name: 'Web renamed', url: gateway.url }))
-    assert.equal(renamed.instances[1].url, null)
-    assert.deepEqual(Object.values(host.data().secrets).sort(), [gatewayKey, webKey].sort())
-    value(await worker.request('instances.save', { id: webId, name: 'Web renamed', url: `${gateway.url}/web/?k=${replacement}` }))
-    assert.deepEqual(Object.values(host.data().secrets).sort(), [gatewayKey, replacement].sort())
-
-    value(await worker.request('instances.select', { id }))
-    const both = value(await worker.request('instances.save', { id, name: 'Studio', url: `${gateway.url}/?k=${webKey}` }))
-    assert.equal(both.instances[0].url, gateway.url)
-    assert.equal(both.instances[0].webUrl, `${gateway.url}/`)
-    value(await worker.request('gateway.requests', { id, filter: 'all', offset: 0 }))
+    assert.deepEqual(original, { instances: [{ id, name: 'Studio', url: gateway.url, webUrl, hasKey: true }], selectedId: id })
+    assert.deepEqual(value(await save(`${gateway.url}/`, webUrl)), original)
+    value(await read())
     assert.equal(gateway.seen[0].auth, `Bearer ${gatewayKey}`)
-    assert.doesNotMatch(gateway.seen[0].query.toString(), /gateway_key|fixture|(?:^|&)k=/)
-    for (const [invalid, reason] of [
-      [`ftp://example.invalid/?k=${replacement}`, /HTTP/],
-      [`https://user:${replacement}@example.invalid/`, /用户名/],
-      [`https://example.invalid/#${replacement}`, /片段/],
-      [`https://example.invalid/?k=${replacement}&k=${webKey}`, /各只能出现一次/],
-      [`https://example.invalid/?gateway_key=${gatewayKey}&gateway_key=${gatewayKey}`, /各只能出现一次/],
-      [`https://example.invalid/?=${replacement}`, /参数名不能为空/],
-      ['https://example.invalid/?k=too-short', /16 个字符/],
-      ['https://example.invalid/?gateway_key=bad%20key', /有效的 Gateway Key/],
+    assert.doesNotMatch(gateway.seen[0].query.toString(), /gateway_key|(?:^|&)k=/)
+    assert.equal(value(await launch()), `${webUrl}&k=${webKey}`)
+
+    for (const [url, web, reason] of [
+      ['', webUrl, /Gateway URL/],
+      [`ftp://example.invalid/?gateway_key=${gatewayKey}`, webUrl, /HTTP/],
+      [`https://user:${webKey}@example.invalid/`, webUrl, /用户名/],
+      [`https://example.invalid/#${webKey}`, webUrl, /片段/],
+      [`${gateway.url}?k=${webKey}&gateway_key=${gatewayKey}`, webUrl, /应填在 Web URL/],
+      [gateway.url, `${webUrl}&gateway_key=${gatewayKey}`, /应填在 Gateway URL/],
+      [gateway.url, `https://user:${webKey}@example.invalid/`, /Web URL.*用户名/],
+      [gateway.url, `${webUrl}&k=${webKey}&k=${webKey}`, /只能出现一次/],
+      [`${gateway.url}?gateway_key=${gatewayKey}&gateway_key=${gatewayKey}`, webUrl, /只能出现一次/],
+      [gateway.url, `https://example.invalid/?=${webKey}`, /参数名不能为空/],
+      [gateway.url, 'https://example.invalid/?k=too-short', /16 个字符/],
+      [`${gateway.url}?gateway_key=bad%20key`, webUrl, /有效的 Gateway Key/],
     ] as const) {
-      const reply = await worker.request('instances.save', { id, name: 'Rejected', url: invalid })
+      const reply = await save(url, web)
       assert.equal(reply.ok, false)
       if (!reply.ok) assert.match(reply.message, reason)
-      assert.doesNotMatch(JSON.stringify(reply), /fixture-|sk-magpie-key-/)
+      assert.doesNotMatch(JSON.stringify(reply), /fixture-/)
     }
-    assert.deepEqual(value(await worker.request('instances.get')), both)
-    assert.doesNotMatch(JSON.stringify([both, host.data().storage, worker.logs]), /fixture-|sk-magpie-key-|\?k=/)
-    value(await worker.request('instances.remove', { id: webId }))
-    assert.deepEqual(Object.values(host.data().secrets).sort(), [gatewayKey, webKey].sort())
-    const moved = value(await worker.request('instances.save', { id, name: 'Other Web', url: `https://other.example.invalid/?k=${replacement}` }))
-    assert.equal(moved.instances[0].url, null)
-    assert.equal(moved.instances[0].webUrl, 'https://other.example.invalid/')
-    assert.equal((await worker.request('gateway.requests', { id, filter: 'all', offset: 0 })).ok, false)
-    assert.equal(gateway.seen.length, 1)
-    assert.deepEqual(Object.values(host.data().secrets), [replacement])
+    assert.deepEqual(value(await worker.request('instances.get')), original)
+    assert.deepEqual(host.data().secrets, { 'old-gateway': gatewayKey, 'old-web': webKey })
+
+    const fragmentChange = `${webUrl}#usage`
+    value(await save(gateway.url, fragmentChange))
+    assert.equal(value(await launch()), `${webUrl}&k=${webKey}#usage`)
+    const otherWeb = 'https://other.example.invalid/reverse?theme=light#usage'
+    const movedWeb = value(await save(gateway.url, otherWeb))
+    assert.equal(movedWeb.instances[0].hasKey, true)
+    assert.equal(value(await launch()), otherWeb)
+    assert.deepEqual(host.data().secrets, { 'old-gateway': gatewayKey })
+    const authenticatedWeb = 'fixture-fresh-web-key'
+    value(await save(gateway.url, otherWeb.replace('#', `&k=${authenticatedWeb}#`)))
+    const movedGateway = value(await save(`${gateway.url}?tenant=other`))
+    assert.equal(movedGateway.instances[0].hasKey, false)
+    assert.equal(movedGateway.instances[0].webUrl, otherWeb)
+    assert.match(JSON.stringify(await read()), /401/)
+    assert.equal(gateway.seen.at(-1)!.auth, undefined)
+    assert.equal(value(await launch()), otherWeb.replace('#', `&k=${authenticatedWeb}#`))
+    assert.deepEqual(Object.values(host.data().secrets), [authenticatedWeb])
+
+    value(await save(`${gateway.url}?gateway_key=${gatewayKey}`))
+    const cleared = value(await save(gateway.url, ' '))
+    assert.deepEqual(cleared, { selectedId: id, instances: [{ id, name: 'Studio', url: gateway.url, hasKey: true }] })
+    assert.match(JSON.stringify(await launch()), /未配置/)
+    assert.deepEqual(Object.values(host.data().secrets), [gatewayKey])
+    assert.doesNotMatch(JSON.stringify([cleared, host.data().storage, worker.logs]), /fixture-|\bk=|gateway_key=/)
     value(await worker.request('instances.remove', { id }))
     assert.deepEqual(host.data().secrets, {})
   } finally {

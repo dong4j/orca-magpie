@@ -1,8 +1,16 @@
 /** Typed messages shared by the sidebar and Node worker. Credentials are write-only. */
 export type Instance = { id: string; name: string; url: string | null; hasKey: boolean; webUrl?: string }
-export type Configuration = { instances: Instance[]; selectedId: string | null; warning?: string }
-export type InstanceDraft = { id?: string; name: string; url: string }
-export const WEB_KEY_ONLY = 'Web Key 已加密保存，仅用于 Magpie 网页登录。跨机读取路由需要网关地址和 Gateway Key。'
+export type LocalizedText = { en: string; zh: string }
+export type Configuration = { instances: Instance[]; selectedId: string | null; warning?: LocalizedText }
+export type InstanceDraft = { id?: string; name: string; url: string; webUrl?: string }
+export const GATEWAY_REQUIRED: LocalizedText = {
+  en: 'Enter a Gateway URL under Manage instances to read routing and usage.',
+  zh: '请在「管理实例」填写 Gateway URL，以读取路由和用量。',
+}
+export const WEB_NOT_CONFIGURED: LocalizedText = {
+  en: 'Web URL is not configured. Enter it to open Magpie Web.',
+  zh: 'Web URL 未配置。填写后可在浏览器打开 Magpie Web。',
+}
 
 export type RequestFilter = 'all' | 'failed' | 'retried'
 export type RequestQuery = { id: string; filter: RequestFilter; offset: number; routeId?: number }
@@ -33,7 +41,7 @@ export type RequestRecord = {
 export type RequestPage = { rows: RequestRecord[]; offset: number; total: number }
 export const REQUEST_LIMIT = 25
 
-export type Result<T> = { ok: true; value: T } | { ok: false; message: string }
+export type Result<T> = { ok: true; value: T } | { ok: false; message: string; messageEn: string }
 
 export type RoutingRead = { id: string } & (
   { kind: 'mode' | 'snapshot' | 'quotas' | 'quotaHistory' } |

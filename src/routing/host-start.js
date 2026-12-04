@@ -1,6 +1,6 @@
 // Start the original Routing contribution alone. Its original app shell stays off-screen.
 (() => {
-  const { instance, external, note } = window.routingHost;
+  const { instance, external, note, unavailableAction } = window.routingHost;
   const page = $('#view-routing');
   const address = new URL(instance.url);
   // Gateway metadata is limited to the configured address. Candidate seats, models
@@ -47,6 +47,6 @@
     readerLeaves(page);
   };
   window.addEventListener('unhandledrejection', (event) => {
-    if (event.reason?.message?.includes('此操作需要在 Magpie')) note(event.reason.message);
+    if (event.reason?.message?.includes(unavailableAction)) note(event.reason.message);
   });
 })();

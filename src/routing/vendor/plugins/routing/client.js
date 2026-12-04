@@ -5601,7 +5601,7 @@ function routingPage(part) {
         if (!fix) row.append(fix = el("div", "fix"));
         const again = el("button", "link rt-signin", t("Sign in again"));
         again.onclick = () => signInAgain(w);
-        if (host) again.onclick = () => host.external("providers", { edit: w.provider });
+        if (host) again.onclick = () => host.note(host.unavailableAction);
         fix.append(again);
       }
       if (w.known && w.balance == null && !grid) {

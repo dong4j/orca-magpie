@@ -14,6 +14,8 @@ Enable plugins in Orca Settings, then run
 orca plugin install dong4j/orca-magpie --json
 ```
 
+Orca selects the latest version tag, or the default branch if there are no version tags. To install a particular revision, append `@<tag-or-commit>` to `dong4j/orca-magpie`. The two address fields described below require a revision that includes them.
+
 On the first install, Orca returns `approval_required`. Review the publisher and the permissions below, then run the approval command in `error.data.command`. Open the panel from the right sidebar or run
 
 ```sh
@@ -22,9 +24,13 @@ orca plugin open dong4j.magpie-router --panel magpie-router --json
 
 ## Configuration and usage
 
-Open **Manage Instances** at the top of the panel and enter a name and an HTTP or HTTPS gateway URL. Reverse-proxy paths are supported. A single URL can include both `?k=…&gateway_key=…`. **Open in Browser** keeps `k`, the path, and other query parameters while removing `gateway_key`. The sidebar uses the Gateway Key in the `Authorization: Bearer` header for routing and usage reads. Remote reads require a gateway configured for sharing. Editing the same address can reuse stored keys. Changing the gateway address unbinds the previous Gateway Key.
+Open **Manage instances** at the top of the panel and enter a name and a **Gateway URL**, for example `http://127.0.0.1:3425`. Add `?gateway_key=…` if the gateway requires a key. The sidebar uses that key in the `Authorization: Bearer` header. Remote reads require a gateway configured for sharing.
 
-Loopback gateways expose the full live trace. Other gateways expose the routing events available through Magpie’s API. The **Usage** tab shows totals, trends, and rankings for the selected instance, with filters for period, provider, and computers when the gateway reports them.
+The optional **Web URL**, for example `http://127.0.0.1:3430`, is used by **Open in browser**. Add `?k=…` if the web interface requires a sign-in key. Both fields support HTTP, HTTPS, reverse-proxy paths, and ordinary query parameters. You can omit saved keys when editing the same addresses. Changing an address unbinds its own key. Clearing the Web URL also clears its key. Existing instances keep their saved addresses and keys. Open the form to review each field.
+
+Direct loopback gateways expose the full live trace. Remote gateways and gateways under a reverse-proxy path use the routing events available through Magpie’s API. The **Usage** tab shows totals, trends, and rankings for the selected instance, with filters for period, provider, and computers when the gateway reports them.
+
+The panel follows Orca’s interface language. All Chinese locales use Simplified Chinese. Other locales use English.
 
 ## Worker network access and Orca permissions
 
