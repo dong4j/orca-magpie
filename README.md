@@ -26,11 +26,18 @@ Open **Manage Instances** at the top of the panel and enter a name and an HTTP o
 
 Loopback gateways expose the full live trace. Other gateways expose the routing events available through Magpie’s API. The **Usage** tab shows totals, trends, and rankings for the selected instance, with filters for period, provider, and computers when the gateway reports them.
 
-## Orca permissions
+## Worker network access and Orca permissions
 
-- `trusted-worker` runs read-only gateway requests in a separate Node worker. The HTML panel runs in an isolated Orca frame and communicates with the worker through Orca.
-- `storage:own` saves the plugin’s instance settings and panel preferences.
-- `secrets:own` stores the plugin’s Gateway Keys and Web Keys in Orca’s encrypted secret store.
+The HTML sidebar runs in an isolated Orca frame. It sends named requests to the Node worker through Orca. The worker sends HTTP `GET` requests only to the selected gateway address, including any configured reverse-proxy path. All of its Magpie endpoints are under `/v1/magpie/`.
+
+- `trace` for direct loopback gateways, or `route-events/snapshot` and `route-events` for a remote snapshot and server-sent events.
+- `usage/requests` for request history and usage aggregates, and `quotas` and `quotas/history` for quota data.
+
+The worker rejects redirects. It sends the Gateway Key only in the selected gateway’s `Authorization: Bearer` header. The Web Key is used for the browser sign-in URL when you choose **Open in Browser**. The worker makes no model requests, sends no telemetry, and runs no shell commands.
+
+- `trusted-worker` runs the Node process that reads the gateway and loads its saved credentials on behalf of the isolated sidebar.
+- `storage:own` persists instance names, addresses, the selected instance, and secret references across Orca restarts. Sidebar display preferences use the frame’s local storage.
+- `secrets:own` stores and retrieves the Gateway Key and the Web Key separately using Orca’s encrypted secret store. The worker also uses it to delete a key when it is replaced or its instance is removed.
 
 ## Development and testing
 

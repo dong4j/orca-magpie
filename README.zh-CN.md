@@ -26,11 +26,18 @@ orca plugin open dong4j.magpie-router --panel magpie-router --json
 
 本机回环地址可读取完整实时 trace。其他地址读取 Magpie 开放的路由事件，详情取决于网关返回的数据。底栏「用量」显示当前实例的汇总、趋势和排行，支持按时段、供应商和网关提供的电脑列表筛选。「在浏览器打开」使用实例配置的 Magpie Web 登录链接。
 
-## Orca 权限
+## Worker 网络访问与 Orca 权限
 
-- `trusted-worker` 在独立的 Node worker 中向所选网关发起只读请求。HTML 面板由 Orca 的隔离 frame 加载，通过宿主与 worker 通信。
-- `storage:own` 保存插件自己的实例配置和面板偏好。
-- `secrets:own` 通过 Orca 加密保存该插件的 Gateway Key 与 Web Key。
+侧栏运行在 Orca 的隔离 HTML frame 中，通过 Orca 向 Node worker 发起预定义请求。Worker 只向当前选中的网关地址发出 HTTP `GET` 请求，包含配置中的反向代理路径。它访问的 Magpie 接口都在 `/v1/magpie/` 下。
+
+- `trace` 用于直连回环网关。远程网关使用 `route-events/snapshot` 获取快照，并通过 `route-events` 读取服务端事件流。
+- `usage/requests` 用于请求历史和用量汇总，`quotas` 和 `quotas/history` 用于读取额度及历史。
+
+Worker 拒绝跟随重定向。Gateway Key 只放在发往当前网关的 `Authorization: Bearer` 请求头中。点击「在浏览器打开」时，Web Key 只用于构造浏览器登录链接。Worker 不发送模型请求、不上报遥测，也不执行 shell 命令。
+
+- `trusted-worker` 让独立的 Node 进程代表隔离侧栏读取网关，并从 Orca 读取所需凭据。
+- `storage:own` 持久化实例名称、地址、当前选中实例及密钥引用。侧栏的显示偏好由 frame 的本地存储保存。
+- `secrets:own` 通过 Orca 的加密存储分别保存和读取 Gateway Key 与 Web Key，并在密钥被替换或实例移除时删除旧密钥。
 
 ## 开发与验证
 
