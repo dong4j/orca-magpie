@@ -1,10 +1,11 @@
-# Magpie 路由
+# Magpie Router (Unofficial)
 
 [English](README.md) · 简体中文
 
 在 Orca 的原生右侧栏查看 Magpie 的实时路由、请求历史和网关用量，并在已配置的网关实例间切换。面板基于 Magpie v0.1.4916，需要 **Orca 1.4.287 或更新版本**。这是独立维护的插件。
 
-![Orca 侧栏中的 Magpie 实时路由、路由过程与请求列表](assets/orca-magpie-sidebar.webp)
+
+> 本插件由社区独立维护，并非 Magpie 或 Orca 官方产品，未获得其背书，也不代表其官方立场。
 
 ## 安装
 
@@ -16,7 +17,7 @@ orca plugin install dong4j/orca-magpie --json
 
 Orca 默认安装最新版本标签，没有版本标签时使用默认分支。需要指定版本时，可在 `dong4j/orca-magpie` 后加上 `@<标签或提交>`。下文的双地址表单需要安装包含该改动的版本。
 
-首次安装时，Orca 会返回 `approval_required`。核对发布者与下面列出的访问权限，再按 `error.data.command` 给出的命令批准并完成安装。点击右侧栏的「Magpie」图标，或运行
+首次安装时，Orca 会返回 `approval_required`。核对发布者与下面列出的访问权限，再按 `error.data.command` 给出的命令批准并完成安装。点击右侧栏的「Magpie Router (Unofficial)」图标，或运行
 
 ```sh
 orca plugin open dong4j.magpie-router --panel magpie-router --json

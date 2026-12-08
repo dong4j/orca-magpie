@@ -1,10 +1,11 @@
-# Magpie Routing for Orca
+# Magpie Router (Unofficial)
 
 English · [简体中文](README.zh-CN.md)
 
 View Magpie’s live routing, request history, and gateway usage in Orca’s native right sidebar. Switch between configured gateway instances without leaving Orca. This independently maintained plugin uses the Magpie v0.1.4916 interface and requires **Orca 1.4.287 or later**.
 
-![Magpie’s live routing graph, routing decisions, and request list in the Orca sidebar](assets/orca-magpie-sidebar.webp)
+
+> Independent community plugin. Not affiliated with, endorsed by, or an official product of Magpie or Orca.
 
 ## Installation
 
