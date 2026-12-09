@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "magpie-router",
   "name": "Magpie Router (Unofficial)",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Unofficial, independently maintained Magpie gateway routing, request history and usage viewer for Orca. Not affiliated with Magpie or Orca.",
   "author": {
     "name": "dong4j",
@@ -11,6 +11,10 @@
   "repository": "https://github.com/dong4j/orca-magpie",
   "license": "MIT",
   "icon": "assets/icon.png",
+  "cover": {
+    "path": "assets/cover.webp",
+    "alt": "Magpie Router in the Orca sidebar showing sample requests from two agents, a live routing graph, and how the gateway selected a provider."
+  },
   "engines": {
     "orca": ">=1.4.287"
   },
