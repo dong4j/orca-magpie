@@ -62,6 +62,7 @@ export async function checkGatewayResponse(response: Response): Promise<void> {
   if (status >= 300 && status < 400) throw new DisplayError('网关返回了重定向，请填写实际网关地址。', 'The gateway returned a redirect. Enter its actual address.')
   if (status === 401) throw new DisplayError('网关认证失败（HTTP 401）。请检查 Gateway Key。', 'Gateway authentication failed (HTTP 401). Check the Gateway Key.')
   if (status === 403) throw new DisplayError('网关拒绝访问（HTTP 403）。请确认 Gateway URL 指向网关，并检查共享设置与密钥权限。', 'The gateway denied access (HTTP 403). Check that Gateway URL points to the gateway, then check its sharing settings and key permissions.')
+  if (status === 503) throw new DisplayError('Magpie 网关暂时繁忙（HTTP 503），请稍后重试。', 'The Magpie gateway is busy (HTTP 503). Please try again shortly.')
   throw new DisplayError(`网关返回 HTTP ${status}。`, `The gateway returned HTTP ${status}.`)
 }
 
@@ -96,6 +97,8 @@ function requestRecord(value: unknown, key: string | null): RequestRecord {
 
   return {
     time: text(row.t, key), model: text(row.model, key), requested: text(row.req, key),
+    modelName: text(row.model_name, key), requestedName: text(row.req_name, key),
+    tierAsked: text(row.tier_asked, key), tierSent: text(row.tier_sent, key), tierServed: text(row.tier_served, key),
     served: text(row.served, key), wire: text(row.wire, key), provider: text(row.providerName, key) || text(row.provider, key),
     account: text(row.providerAccount || oldAccount, key), upstream: text(row.upstream, key),
     agent: text(row.agentName, key) || text(row.agent, key), source: text(row.source, key),

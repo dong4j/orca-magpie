@@ -26,6 +26,11 @@ export type RequestRecord = {
   requested: string
   served: string
   wire: string
+  modelName: string
+  requestedName: string
+  tierAsked: string
+  tierSent: string
+  tierServed: string
   provider: string
   account: string
   upstream: string

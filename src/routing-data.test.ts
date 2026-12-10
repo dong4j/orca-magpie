@@ -14,7 +14,8 @@ function result<T>(answer: unknown): T {
 
 test('keeps a complete loopback trace, and switches to authenticated remote events without reusing the old instance', async () => {
   const traceRoute = { id: 37, agent: 'codex', model: 'asked', order: [{ id: 'a' }, { id: 'b' }],
-    tries: [{ id: 'a', status: 429 }, { id: 'b', status: 200 }], prompt: { tokens: 50 }, diagnosis: '字'.repeat(106_000) }
+    tries: [{ id: 'a', status: 429 }, { id: 'b', status: 200 }], prompt: { tokens: 50 }, diagnosis: '字'.repeat(106_000),
+    client: '192.0.2.1', clientName: 'Workstation', clientFwd: '192.0.2.2', agentHost: 't3code' }
   const activity = { id: '12', agent: 'omp', provider: 'test-b', model: 'served', time: '2026-12-03T11:00:00Z',
     attempt: 2, fallback: true, phase: 'attempt_done', status: 200 }
   const seen: Array<[string | undefined, string, string | undefined]> = []

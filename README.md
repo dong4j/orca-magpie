@@ -58,6 +58,8 @@ The optional **Web URL**, for example `http://127.0.0.1:3430`, is used by **Open
 
 Direct loopback gateways expose the full live trace. Remote gateways and gateways under a reverse-proxy path use the routing events available through Magpie’s API. The **Usage** tab shows totals, trends, and rankings for the selected instance, with filters for period, provider, and computers when the gateway reports them.
 
+The live graph separates requests by source computer and agent host when a local Magpie gateway reports them. In **Request history**, expand a request to see each attempt's requested, sent and confirmed service tiers when available.
+
 The panel follows Orca’s interface language. All Chinese locales use Simplified Chinese. Other locales use English.
 
 ## Worker network access and Orca permissions

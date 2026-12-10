@@ -38,7 +38,7 @@ export function gate() {
 /** Start an independent HTTP service with its own key and deterministic response controls. */
 export async function startGateway(name: string, key: string, prefix = '', rows = records(name, key)) {
   const seen: { method: string | undefined; path: string; auth: string | undefined; query: URLSearchParams }[] = []
-  const modes = { redirectTo: '', delay: null as Promise<void> | null, onRead: () => {}, ignoreRouteFilter: false }
+  const modes = { redirectTo: '', delay: null as Promise<void> | null, onRead: () => {}, ignoreRouteFilter: false, busy: false }
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '', 'http://127.0.0.1')
     seen.push({ method: req.method, path: url.pathname, auth: req.headers.authorization, query: url.searchParams })
@@ -56,6 +56,11 @@ export async function startGateway(name: string, key: string, prefix = '', rows 
     }
     if (req.headers.authorization !== `Bearer ${key}`) {
       respond(res, 401, { error: { message: `forbidden ${req.headers.authorization} ${key}` } })
+      return
+    }
+    if (modes.busy) {
+      res.setHeader('Retry-After', '1')
+      respond(res, 503, { error: { message: `diagnostic ${key}` } })
       return
     }
     const route = url.searchParams.get('route')

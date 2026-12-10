@@ -1,6 +1,7 @@
 // Routing translations registered with the Magpie kernel.
 // English keys map to Simplified Chinese.
 magpie.strings({
+  "{client} via {proxy}": "{client}（经 {proxy} 转发）",
   "{name} has no fallback, so nothing took over.": "{name} 没有设置备用，没有谁接手。",
   "Set a fallback": "设置备用",
   "Classifier prompt": "意图判断提示词",

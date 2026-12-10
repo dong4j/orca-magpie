@@ -4,7 +4,8 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { hostError, mockHost, mountWorker, test } from 'orca/testing'
 import type { Result, UsageAnswer, UsageQuery } from './protocol'
-import { gate, startGateway } from './test-gateways'
+import { gate, startGateway, wireRecord } from './test-gateways'
+import { destination } from './routes'
 import { latestUsageRead } from './routing/usage-read'
 import * as main from './worker'
 
@@ -60,6 +61,56 @@ test('reads both gateways with only their own credential and preserves Magpie hi
     assert.deepEqual(worker.refusals, [])
   } finally {
     await Promise.all([worker.deactivate(), studio.stop(), mbp.stop()])
+  }
+})
+
+test('shows newer ledger names and service tiers without changing older request summaries', async () => {
+  const key = 'demo-gateway-secret'
+  const gateway = await startGateway('studio', key, '', [
+    wireRecord('gpt-5', { req: 'auto/group', req_name: 'Development', model_name: `GPT-5 ${key}`, served: 'gpt-5',
+      tier_asked: 'ultrafast', tier_sent: 'priority', tier_served: 'default' }),
+    wireRecord('older', { wire: 'legacy-model' }),
+    wireRecord('router', { model_name: 'Router', served: 'selected-model' })
+  ])
+  const worker = await mountWorker(main)
+  try {
+    const { selectedId: id } = value(await worker.request('instances.save', { name: 'Studio', url: `${gateway.url}?gateway_key=${key}` }))
+    assert.ok(id)
+    const page = value(await worker.request('gateway.requests', { id, filter: 'all', offset: 0 }))
+    const [current, older, routed] = page.rows
+    assert.deepEqual([current.requestedName, current.tierAsked, current.tierSent, current.tierServed],
+      ['Development', 'ultrafast', 'priority', 'default'])
+    assert.equal(destination(current, 'en'), 'Sample Provider · GPT-5 …')
+    assert.equal(destination(older, 'en'), 'Sample Provider · legacy-model')
+    assert.equal(older.tierServed, '')
+    assert.equal(destination(routed, 'en'), 'Sample Provider · selected-model')
+    assert.doesNotMatch(JSON.stringify(page), /demo-gateway-secret/)
+  } finally {
+    await Promise.all([worker.deactivate(), gateway.stop()])
+  }
+})
+
+test('returns a retryable message for a busy ledger and still reads the next page and usage afterwards', async () => {
+  const gateway = await startGateway('studio', 'demo-gateway-secret')
+  const worker = await mountWorker(main)
+  try {
+    const { selectedId: id } = value(await worker.request('instances.save', { name: 'Studio', url: `${gateway.url}?gateway_key=demo-gateway-secret` }))
+    assert.ok(id)
+    const page = { id, filter: 'all' as const, offset: 1 }
+    const usage = { id, kind: 'usage', period: 'today' } as const
+    gateway.modes.busy = true
+    for (const reply of [await worker.request('gateway.requests', page), await worker.request('routing.read', usage)]) {
+      assert.equal(reply.ok, false)
+      assert.match(JSON.stringify(reply), /503.*try again/i)
+      assert.doesNotMatch(JSON.stringify(reply), /demo-gateway-secret|diagnostic/)
+    }
+    gateway.modes.busy = false
+    const next = value(await worker.request('gateway.requests', page))
+    assert.equal(next.offset, 1)
+    assert.equal(next.rows[0].model, 'studio-first')
+    assert.equal(JSON.parse(value(await worker.request('routing.read', usage)).chunk).calls, 5)
+  } finally {
+    await Promise.all([worker.deactivate(), gateway.stop()])
   }
 })
 

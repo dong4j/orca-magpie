@@ -2,6 +2,15 @@
 import { destination, groupRoutes, terminalRecord } from '../routes.ts';
 import { copy, panelLanguage } from './panel-language.ts';
 
+/** Keep requested, sent and confirmed tiers distinct when Magpie recorded them. */
+function serviceTiers({ tierAsked, tierSent, tierServed }) {
+  const asked = tierAsked && copy(`Requested tier: ${tierAsked}`, `请求档位：${tierAsked}`);
+  const sent = tierSent ? copy(`Sent tier: ${tierSent}`, `发送档位：${tierSent}`)
+    : ['priority', 'ultrafast', 'fast'].includes(tierAsked) ? copy('Not sent in fast mode', '未以快速档发送') : '';
+  const served = tierServed && copy(`Served tier: ${tierServed}`, `实际档位：${tierServed}`);
+  return [asked, sent, served].filter(Boolean).join(' · ');
+}
+
 /** Preserve the trace above and keep history filters and paging independent of Usage. */
 export function mountRequestHistory(parent, instance, request, noteAccounts, signal) {
   const formatDate = new Intl.DateTimeFormat(panelLanguage, { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -33,7 +42,13 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
     const label = copy('Usage summary filter', '用量摘要筛选');
     const all = copy('All', '全部');
     sessPick(filter, all, selectedFilter, options, label, (value) => {
+      if (selectedFilter === value) return;
       selectedFilter = value;
+      // Rows from the previous filter cannot be paged under the new filter.
+      offset = 0;
+      records = [];
+      rows.replaceChildren();
+      next.hidden = true;
       renderFilter();
       filter.focus({ preventScroll: true });
       void load(true);
@@ -46,16 +61,13 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
     reading?.abort();
     reading = new AbortController();
     const pending = AbortSignal.any([signal, reading.signal]);
-    if (reset) {
-      offset = 0;
-      records = [];
-      rows.replaceChildren();
-    }
     next.disabled = true;
     status.textContent = copy('Loading usage summaries…', '正在读取用量摘要…');
     try {
-      const result = await request('gateway.requests', { id: instance.id, offset, filter: selectedFilter || 'all' }, pending);
+      const result = await request('gateway.requests', { id: instance.id, offset: reset ? 0 : offset, filter: selectedFilter || 'all' }, pending);
       if (pending.aborted) return;
+      // Replace the current page only after a refresh succeeds.
+      if (reset) records = [];
       records.push(...result.rows);
       offset = result.offset + result.rows.length;
       noteAccounts(records);
@@ -67,27 +79,35 @@ export function mountRequestHistory(parent, instance, request, noteAccounts, sig
         const details = el('details', 'orca-ledger-row');
         const summary = el('summary');
         summary.append(el('span', 'note', Number.isFinite(time) ? formatDate.format(time) : '—'),
-          el('b', '', observed.requested || observed.model || copy('Model unrecorded', '未记录模型')),
+          el('b', '', observed.requestedName || observed.requested || observed.modelName || observed.model || copy('Model unrecorded', '未记录模型')),
           el('span', '', last?.outcome === 'answered' || last?.outcome === 'retried'
             ? destination(last, panelLanguage) : last ? `HTTP ${last.status || '—'}` : copy('Final outcome unrecorded', '终态未记录')));
         const attempts = el('div', 'orca-ledger-attempts');
         details.append(summary, attempts);
-        const draw = (items) => attempts.replaceChildren(...items.map((row) =>
-          el('p', 'note', `${destination(row, panelLanguage)} · HTTP ${row.status || '—'}${row.errorType ? ` · ${row.errorType}` : ''}`)));
+        const draw = (items) => attempts.replaceChildren(...items.map((row) => {
+          const summary = `${destination(row, panelLanguage)} · HTTP ${row.status || '—'}${row.errorType ? ` · ${row.errorType}` : ''}`;
+          const tiers = serviceTiers(row);
+          return el('p', 'note', tiers ? `${summary} · ${tiers}` : summary);
+        }));
         draw(group.records);
         if (group.routeId !== null) details.addEventListener('toggle', async () => {
-          if (!details.open) return;
+          if (!details.open || !details.isConnected) return;
           try {
-            const found = await request('gateway.requests', { id: instance.id, routeId: group.routeId, offset: 0, filter: 'all' }, pending);
-            if (!pending.aborted && details.open && found.rows.length) draw(found.rows);
-          } catch (error) { if (!pending.aborted) attempts.append(el('p', 'note', error.message)); }
+            const found = await request('gateway.requests', { id: instance.id, routeId: group.routeId, offset: 0, filter: 'all' }, signal);
+            if (!signal.aborted && details.isConnected && details.open && found.rows.length) draw(found.rows);
+          } catch (error) {
+            if (!signal.aborted && details.isConnected && details.open) attempts.append(el('p', 'note', error.message));
+          }
         });
         return details;
       }));
       status.textContent = groups.length ? copy(`Usage records loaded: ${offset}`, `已读取 ${offset} 条用量记录`) : copy('No matching usage records.', '没有匹配的用量记录。');
       next.hidden = offset >= result.total || !result.rows.length;
-      next.disabled = false;
-    } catch (error) { if (!pending.aborted) status.textContent = error.message; }
+    } catch (error) {
+      if (!pending.aborted) status.textContent = error.message;
+    } finally {
+      if (!pending.aborted) next.disabled = false;
+    }
   }
   renderFilter();
   refresh.onclick = () => void load(true);

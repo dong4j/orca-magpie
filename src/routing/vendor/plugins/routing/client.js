@@ -841,19 +841,36 @@ function routingPage(part) {
   // An agent magpie knows keeps its name beside the key's, as Usage's
   // rows read ("DimCode · Server"): DimCode calling a Docker magpie by a
   // key named "Magpie" read as that alone (Yayoi_no_yume on X).
-  function callerName(r) {
+  function callerIdentity(r) {
     const k = r.callerKey && (callerKeys.find((x) => x.id === r.callerKey)?.name || r.callerKeyName);
-    if (!k) return agentName(r.agent);
-    const ag = agentOf(r.agent);
-    return ag?.name && ag.name !== k ? `${ag.name} · ${k}` : k;
+    let ag = agentOf(r.agent)?.name;
+    if (r.agentHost) {
+      // Orca has no Magpie desktop agent registry for these host names.
+      const hostName = r.agentHost === "t3code" ? "T3 Code" : r.agentHost === "claude" ? "Claude Code" : agentName(r.agentHost);
+      ag = `${hostName} · ${ag || (r.agent === "codex" ? "Codex" : agentName(r.agent))}`;
+    }
+    if (!k) return ag || agentName(r.agent);
+    return ag && ag !== k ? `${ag} · ${k}` : k;
   }
+  const sourceComputer = (r) => r.clientFwd || r.clientName || r.client || "";
+  const callerName = (r) => [callerIdentity(r), sourceComputer(r)].filter(Boolean).join(" · ");
   // callerLines head a caller's tooltip: its name, then its agent's when
   // the name doesn't say it already
   const callerLines = (r) => {
-    const c = callerName(r), a = agentName(r.agent);
-    return c === a || c.startsWith(a + " · ") ? [c] : [c, a];
+    const c = callerIdentity(r), a = agentName(r.agent);
+    const lines = r.agentHost || c === a || c.startsWith(a + " · ") ? [c] : [c, a];
+    if (r.clientFwd && r.client) lines.push(t("{client} via {proxy}", { client: r.clientFwd, proxy: r.clientName || r.client }));
+    else if (sourceComputer(r)) lines.push(r.clientName && r.client ? `${r.clientName} (${r.client})` : sourceComputer(r));
+    return lines;
   };
-  const srcOf = (r) => r.callerKey ? r.agent + "\u0001" + r.callerKey : r.agent;
+  const srcOf = (r) => {
+    let id = r.callerKey ? r.agent + "\u0001" + r.callerKey : r.agent;
+    // Names can match, and forwarded clients belong to the proxy that reported them.
+    if (r.client || r.clientName) id += "\u0002" + (r.client || r.clientName);
+    if (r.clientFwd) id += "\u0003" + r.clientFwd;
+    if (r.agentHost) id += "\u0004" + r.agentHost;
+    return id;
+  };
   // userShown is an account of provider as the user named it in magpie
   // (provider.AccountNames, #1515), else as its plugin's usage names it
   // (accountUsers, #4416), else as its vendor names it. The name
@@ -2986,14 +3003,14 @@ function routingPage(part) {
       const a = agents.get(id), r = rs.filter((x) => srcOf(x) === id).pop(), ag = agentOf(r.agent);
       for (const n of [a.node, a.wire]) n.style.setProperty("--agent", hueOf(id));
       if (a.icon !== (ag?.icon || "generic")) { a.icon = ag?.icon || "generic"; a.ic.replaceChildren(icon(a.icon)); }
-      setText(a.name, callerName(r));
+      setText(a.name, callerIdentity(r));
       // one agent working in more than one folder at once: which, by
       // their last level (#1068). The stage holds an agent's latest
       // request alone, so its others still going, or just done, count too.
       const n = now(), going = pinned ? [] : [...src().values()].filter((x) => srcOf(x) === id && (!x.done || at(x.time) + (x.ms || 0) > n - LINGER));
       const fs = foldersOf([...new Set([...going, ...rs.filter((x) => srcOf(x) === id)])].sort((x, y) => x.id - y.id));
       // told again every second (countdown): only what changed is written
-      setText(a.sub, fs.length > 1 ? fs.map(lastLevel).join(", ") : r.model);
+      setText(a.sub, sourceComputer(r) || (fs.length > 1 ? fs.map(lastLevel).join(", ") : r.model));
       const tip = [...callerLines(r), r.model, ...fs.map((f) => t("Folder") + ": " + f)].join("\n");
       if (a.node.title !== tip) a.node.title = tip;
     }
